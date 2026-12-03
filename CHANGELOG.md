@@ -1,5 +1,14 @@
 # 更新日志（新→旧）
 
+## 2026-12-03 10:55 费率设置移到底部，改为折叠条（main 部署）
+- **需求原文**：「做T计算器，费率设置，这个位置要挪动一下」→ 选定方案 B：挪到页面底部、放在「持仓总览 / 回本计算器」那排链接上方，做成折叠条
+- **改动**（仅 `index.html`）：
+  1. `.fee-card` 从「T 操作卡」与「计算按钮」之间整块移到 `.footer-links` 之前，主流程变成 操作输入 → 计算 → 结果 一条直线
+  2. 新增 `.fee-head` 折叠头：`⚙️ 费率设置` + 右侧当前费率摘要（`万分之3（最低5元）`）+ 箭头；默认收起，点击展开，展开态存 `tcalc_fee_open_v1`
+  3. 新增 `toggleFeeCard()` / `updateFeeBrief()` / `restoreFeeCardState()`；三处费率赋值（本地 prefs、`loadFeeRateFromCloudIntoUI`、`onFeeCommChange`）后同步刷新摘要，收起时也能看到当前值
+- **不变**：计算逻辑 `calcFee()`、云端保存 `saveFeeRateToCloud()`、空状态隐藏逻辑（仍用 `querySelector('.fee-card')`）均未改
+- **验收**：本地 playwright 实测——默认收起 / 点击展开 / 改 1.25 后摘要与 localStorage 同步 / 刷新后展开态与费率保持 / 收入 9 钳制回 3 / 无持仓时空状态隐藏 / 无 pageerror；线上 `t.ai-zhihui.cn` 实测 `calc<fee<footer` 顺序正确、页面无报错；`/cloud/auth/v1/health` 返回 401 JSON（通道正常）
+
 ## 2026-12-01 01:30 桌面版底部横向滚动条修复（main 部署 DSH 提交的改动）
 - **现象**：桌面版窗口底部出现横向滚动条，右侧内容被切掉一点
 - **根因**：`.scroll-area` 出现竖直滚动条时内容区宽度少 15px，内部 `.mode-toggle` 用负外边距 `margin:0 -10px` 撑出约 10px
