@@ -16,6 +16,9 @@
 *{box-sizing:border-box;margin:0;padding:0}
 body{font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;background:var(--bg);color:var(--text);padding:20px}
 .container{max-width:900px;margin:0 auto}
+.back-bar{margin-bottom:2px}
+.back-bar a{display:inline-flex;align-items:center;gap:3px;font-size:.85rem;font-weight:600;color:#C9A227;text-decoration:none;padding:2px 2px 2px 0;-webkit-tap-highlight-color:transparent}
+.back-bar a:hover{color:#A8871B;text-decoration:underline}
 h1{font-size:24px;margin-bottom:4px;color:var(--primary);font-weight:700;letter-spacing:2px;font-family:"PingFang SC","Microsoft YaHei","Source Han Serif SC","Noto Serif SC",sans-serif}
 .summary-card{border:1px solid #e3c96a;background:linear-gradient(180deg,#fffdf7 0%,#faf1d8 100%)}
 #summary{font-size:16px;line-height:1.7;color:var(--text);text-align:center}
@@ -186,6 +189,7 @@ input[data-swipe]{ touch-action:pan-y; }
 <script src="stock_names.js" defer></script>
 <body>
 <div class="container">
+  <div class="back-bar"><a href="index.html" id="backLink" onclick="return goBack()">← 返回做T计算器</a></div>
   <h1>📈 回本计算器</h1>
   <div class="card">
       <div class="row-inline">
@@ -282,6 +286,14 @@ input[data-swipe]{ touch-action:pan-y; }
 
 <script src="supabase.min.js" onerror="window.__sbLoadFailed=true"></script>
 <script>
+/* 返回：从站内进来的就回退（做T / 持仓总览都自然回去），直接打开本页则跳做T */
+function goBack(){
+  try {
+    var ref = document.referrer || '';
+    if (ref && ref.indexOf(location.host) !== -1 && history.length > 1) { history.back(); return false; }
+  } catch(e) {}
+  return true;
+}
 (function(){
   var $ = function(id){ return document.getElementById(id); };
 
