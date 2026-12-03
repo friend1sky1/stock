@@ -474,6 +474,21 @@ html, body {
 .result-big .pct {
   font-size: 0.75rem; font-weight: 600; color: var(--text-secondary); margin-top: 2px;
 }
+.fold-hint {
+  font-size: 0.6rem; color: var(--text-muted); margin-top: 3px;
+  letter-spacing: 1px; user-select: none;
+}
+.result-brief { display: none; }
+.result-card.folded .result-body { display: none; }
+.result-card.folded .result-big {
+  border-bottom: none; margin-bottom: 0; padding-bottom: 2px;
+}
+.result-card.folded .result-brief {
+  display: flex; flex-wrap: wrap; justify-content: center; align-items: center;
+  gap: 4px 10px; padding: 0 0 4px;
+  font-size: 0.72rem; color: var(--text-secondary);
+}
+.result-card.folded .result-brief .sep { color: var(--text-muted); }
 
 /* Copy button */
 .copy-btn {
@@ -946,12 +961,15 @@ const CLIENT_OPTS = { auth: { storageKey: 'sb-idindbktqpjulhvcvcdj-auth-token' }
 
     <!-- Result Card -->
     <div class="result-card" id="resultCard">
-      <div class="result-big">
-        <button class="copy-btn" onclick="copyResult()" id="copyBtn">复制</button>
+      <div class="result-big" onclick="toggleResultFold()">
+        <button class="copy-btn" onclick="event.stopPropagation();copyResult()" id="copyBtn">复制</button>
         <div class="label">净盈亏</div>
         <div class="value" id="resultBig"></div>
         <div class="pct" id="resultPct"></div>
+        <div class="fold-hint" id="foldHint">详情 ▾</div>
       </div>
+      <div class="result-brief" id="resultBrief"></div>
+      <div class="result-body" id="resultBody">
       <div class="result-detail">
         <div class="result-item">
           <span class="key" id="op1Label">卖出收入</span><span class="val" id="op1Val">--</span>
@@ -987,6 +1005,7 @@ const CLIENT_OPTS = { auth: { storageKey: 'sb-idindbktqpjulhvcvcdj-auth-token' }
       <div class="result-tail">
         <h2><span class="icon">📋</span>预估结果</h2>
         <div class="result-plain" id="resultPlain" style="display:none;"></div>
+      </div>
       </div>
     </div>
 
@@ -1499,6 +1518,8 @@ async function afterLoginSuccess() {
   } catch (e) { console.warn('ensureProfile exception:', e); }
   // 从云端拉取该账号的佣金费率（云端优先，换设备也能带出）
   try { await loadFeeRateFromCloudIntoUI(); } catch (e) { console.warn('loadFeeRate exception:', e); }
+  // 预估结果折叠偏好：账号为准，换设备也能带出
+  try { await loadResultFoldFromCloudIntoUI(); } catch (e) { console.warn('loadResultFold exception:', e); }
   // 迁移：将游客本地数据导入新账号
   const guestPortfolio = localStorage.getItem(STORAGE_KEY_PORTFOLIO);
   if (guestPortfolio) {
@@ -1971,6 +1992,55 @@ function restoreFeeCardState() {
     if (localStorage.getItem(FEE_OPEN_KEY) === '1') card.classList.add('open');
   } catch(e) {}
   updateFeeBrief();
+}
+
+// ===== 预估结果折叠（账号用户跨设备记忆）=====
+const RESULT_FOLD_KEY = 'tcalc_result_fold_v1';
+let resultFolded = false;
+
+function applyResultFold(fold) {
+  resultFolded = !!fold;
+  const card = document.getElementById('resultCard');
+  if (card) card.classList.toggle('folded', resultFolded);
+  const hint = document.getElementById('foldHint');
+  if (hint) hint.textContent = resultFolded ? '详情 ▴' : '详情 ▾';
+}
+
+function toggleResultFold() {
+  applyResultFold(!resultFolded);
+  try { localStorage.setItem(RESULT_FOLD_KEY, resultFolded ? '1' : '0'); } catch(e) {}
+  if (_user) {
+    saveResultFoldToCloud(resultFolded).then(function(ok) {
+      if (!ok) showToast('折叠偏好未同步到云端（已存本机）', 'warning');
+    }).catch(function(){});
+  }
+}
+
+function restoreResultFoldState() {
+  try { applyResultFold(localStorage.getItem(RESULT_FOLD_KEY) === '1'); } catch(e) { applyResultFold(false); }
+}
+
+async function saveResultFoldToCloud(v) {
+  if (!_user || !_supabase) return false;
+  try {
+    const ensured = await ensureProfile();
+    if (!ensured.ok) return false;
+    const { error } = await _supabase.from('user_profiles')
+      .update({ result_folded: !!v }).eq('user_id', _user.id);
+    if (error) { console.error('saveResultFoldToCloud error:', error); return false; }
+    return true;
+  } catch(e) { console.error('saveResultFoldToCloud exception:', e); return false; }
+}
+
+async function loadResultFoldFromCloudIntoUI() {
+  if (!_user || !_supabase) return;
+  try {
+    const { data, error } = await _supabase.from('user_profiles')
+      .select('result_folded').eq('user_id', _user.id).maybeSingle();
+    if (error || !data) return;
+    applyResultFold(!!data.result_folded);
+    try { localStorage.setItem(RESULT_FOLD_KEY, data.result_folded ? '1' : '0'); } catch(e) {}
+  } catch(e) { console.warn('loadResultFoldFromCloudIntoUI exception:', e); }
 }
 
 function saveAll() {
@@ -3652,6 +3722,17 @@ function calculate() {
   // Show result + scroll
   const resultCard = document.getElementById('resultCard');
   resultCard.classList.add('show');
+  // 折叠态一行摘要：收起时也能看到成本和手续费
+  const briefEl = document.getElementById('resultBrief');
+  if (briefEl) {
+    let segs = [];
+    if (newCostPrice != null && costPrice) {
+      segs.push('成本 ' + fmtMoney4(costPrice) + ' → ' + fmtMoney4(newCostPrice));
+    }
+    segs.push('手续费 ' + fmtMoney(feeTotal));
+    briefEl.innerHTML = segs.map(function (s) { return '<span>' + s + '</span>'; }).join('<span class="sep">·</span>');
+  }
+  applyResultFold(resultFolded);
   document.getElementById('copyBtn').classList.remove('copied');
   document.getElementById('copyBtn').textContent = '复制';
   resultCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
@@ -3770,6 +3851,7 @@ function initApp() {
   // 导致刷新后费率回落默认万3。这里只读费率，不动持仓（避免与云端加载竞争）。
   loadFeeRateFromLocal();
   restoreFeeCardState();
+  restoreResultFoldState();
   buildTabBar();
   loadStockIntoForm();
   updateSnapshot();
@@ -3778,6 +3860,7 @@ function initApp() {
   // 【修复】初始化必经路径拉取云端佣金费率（刷新/换设备都生效，云端优先）
   if (_user) {
     loadFeeRateFromCloudIntoUI().catch(e => console.warn('loadFeeRate init error:', e));
+    loadResultFoldFromCloudIntoUI().catch(e => console.warn('loadResultFold init error:', e));
   }
   // 异步从云端加载最新数据
   loadDataAsync().then(() => {
