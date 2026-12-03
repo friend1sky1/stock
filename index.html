@@ -378,16 +378,34 @@ html, body {
 .ref-tag:hover { background: #FDF0D5; }
 .ref-tag:active, .ref-tag.active { background: var(--gold); color: #FFF; }
 
-/* Fee card */
+/* Fee card（底部折叠条） */
 .fee-card {
   background: var(--card); border-radius: var(--radius);
-  box-shadow: var(--shadow-card); padding: 10px 14px; margin-bottom: 8px;
+  box-shadow: var(--shadow-card); padding: 0; margin-bottom: 8px; overflow: hidden;
 }
-.fee-card h3 {
-  font-size: 0.88rem; font-weight: 700; color: var(--text-secondary);
-  margin-bottom: 6px; letter-spacing: 2px;
-  font-family: 'Songti SC','STSong','SimSun','Noto Serif CJK SC',Georgia,serif;
+.fee-head {
+  display: flex; align-items: center; gap: 8px;
+  padding: 9px 14px; cursor: pointer; -webkit-tap-highlight-color: transparent;
 }
+.fee-title {
+  font-size: 0.8rem; font-weight: 600; color: var(--text-secondary); letter-spacing: 1px;
+  font-family: inherit;
+}
+.fee-brief {
+  flex: 1; text-align: right;
+  font-size: 0.74rem; color: var(--text-muted); white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis;
+}
+.fee-arrow {
+  font-size: 0.68rem; color: var(--text-muted);
+  transition: transform 0.2s;
+}
+.fee-card.open .fee-arrow { transform: rotate(180deg); }
+.fee-body {
+  display: none; padding: 8px 14px 10px;
+  border-top: 1px dotted var(--border);
+}
+.fee-card.open .fee-body { display: block; }
 .fee-row {
   display: flex; align-items: center; gap: 6px; margin-bottom: 5px;
 }
@@ -924,21 +942,6 @@ const CLIENT_OPTS = { auth: { storageKey: 'sb-idindbktqpjulhvcvcdj-auth-token' }
       </div>
     </div>
 
-    <!-- Fee Card -->
-    <div class="fee-card">
-      <h3>💰 费 率 设 置</h3>
-      <div class="fee-row">
-        <label>佣金</label>
-        <span class="desc">万分之</span>
-        <input type="number" id="feeCommWan" class="fee-input" step="0.001" min="0.01" max="3" value="3" onchange="onFeeCommChange()" oninput="onFeeCommInput()">
-        <span class="desc">（最低5元，上限万分之3）</span>
-      </div>
-      <div class="fee-info">
-        <span>印花税 0.05%（卖出单向）</span>
-        <span>过户费 0.001%（双向）</span>
-      </div>
-    </div>
-
     <button class="calc-btn" onclick="calculate()" id="calcBtn">💰 计算预估盈亏</button>
 
     <!-- Result Card -->
@@ -984,6 +987,27 @@ const CLIENT_OPTS = { auth: { storageKey: 'sb-idindbktqpjulhvcvcdj-auth-token' }
       <div class="result-tail">
         <h2><span class="icon">📋</span>预估结果</h2>
         <div class="result-plain" id="resultPlain" style="display:none;"></div>
+      </div>
+    </div>
+
+    <!-- Fee Card（一次性设置项，收到底部折叠条，不打断主流程） -->
+    <div class="fee-card" id="feeCard">
+      <div class="fee-head" onclick="toggleFeeCard()">
+        <span class="fee-title">⚙️ 费率设置</span>
+        <span class="fee-brief" id="feeBrief">万分之3（最低5元）</span>
+        <span class="fee-arrow">▾</span>
+      </div>
+      <div class="fee-body">
+        <div class="fee-row">
+          <label>佣金</label>
+          <span class="desc">万分之</span>
+          <input type="number" id="feeCommWan" class="fee-input" step="0.001" min="0.01" max="3" value="3" onchange="onFeeCommChange()" oninput="onFeeCommInput()">
+          <span class="desc">（最低5元，上限万分之3）</span>
+        </div>
+        <div class="fee-info">
+          <span>印花税 0.05%（卖出单向）</span>
+          <span>过户费 0.001%（双向）</span>
+        </div>
       </div>
     </div>
 
@@ -1923,6 +1947,32 @@ let feeCommRateWan = 3;
 const FEE_COMM_DEFAULT_WAN = 3;
 const FEE_COMM_MAX_WAN = 3;
 
+// ===== 费率设置折叠条（底部，一次性设置项）=====
+const FEE_OPEN_KEY = 'tcalc_fee_open_v1';
+function toggleFeeCard() {
+  const card = document.getElementById('feeCard');
+  if (!card) return;
+  const open = card.classList.toggle('open');
+  try { localStorage.setItem(FEE_OPEN_KEY, open ? '1' : '0'); } catch(e) {}
+}
+// 折叠状态下显示当前费率，改完不用展开也能看到
+function updateFeeBrief(v) {
+  const el = document.getElementById('feeBrief');
+  if (!el) return;
+  let val = (typeof v === 'number' && v > 0) ? v : feeCommRateWan;
+  val = Math.round(val * 1000) / 1000;
+  el.textContent = '万分之' + val + '（最低5元）';
+}
+// 恢复上次的展开/收起状态
+function restoreFeeCardState() {
+  const card = document.getElementById('feeCard');
+  if (!card) return;
+  try {
+    if (localStorage.getItem(FEE_OPEN_KEY) === '1') card.classList.add('open');
+  } catch(e) {}
+  updateFeeBrief();
+}
+
 function saveAll() {
   // Save all form values into current stock object
   if (portfolio.length > 0 && currentStockIndex < portfolio.length) {
@@ -2124,6 +2174,7 @@ function loadData() {
   }
   const feeEl = document.getElementById('feeCommWan');
   if (feeEl) feeEl.value = feeCommRateWan;
+  updateFeeBrief(feeCommRateWan);
 }
 
 // 【独立函数】仅从本地 prefs 读取佣金费率并更新 UI（不碰持仓，可安全在初始化调用）
@@ -2139,6 +2190,7 @@ function loadFeeRateFromLocal() {
   } catch(e) { console.warn('loadFeeRateFromLocal error:', e); }
   const feeEl = document.getElementById('feeCommWan');
   if (feeEl) feeEl.value = feeCommRateWan;
+  updateFeeBrief(feeCommRateWan);
 }
 
 // 登录后从云端拉取该账号的佣金费率（云端优先）
@@ -2148,6 +2200,7 @@ async function loadFeeRateFromCloudIntoUI() {
   feeCommRateWan = v;
   const feeEl = document.getElementById('feeCommWan');
   if (feeEl) feeEl.value = v;
+  updateFeeBrief(v);
   // 同步到本地 prefs，保持两层一致
   try {
     const raw = localStorage.getItem(STORAGE_KEY_PREFS);
@@ -3341,6 +3394,7 @@ async function onFeeCommChange() {
   v = Math.round(v * 1000) / 1000; // 保留3位小数
   feeCommRateWan = v;
   el.value = v;
+  updateFeeBrief(v);
   // 持久化到 prefs（本地）
   try {
     const raw = localStorage.getItem(STORAGE_KEY_PREFS);
@@ -3715,6 +3769,7 @@ function initApp() {
   // 【修复】先把本地佣金费率读上来：登录路径原本漏了 loadData()，
   // 导致刷新后费率回落默认万3。这里只读费率，不动持仓（避免与云端加载竞争）。
   loadFeeRateFromLocal();
+  restoreFeeCardState();
   buildTabBar();
   loadStockIntoForm();
   updateSnapshot();
