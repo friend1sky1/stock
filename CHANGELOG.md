@@ -1,5 +1,16 @@
 # 更新日志（新→旧）
 
+## 2026-12-03 11:42 预估结果卡支持折叠（main 部署）
+- **需求原文**：「这个预估结果可以设置折叠。有账号的人，如果手动折叠了，下次默认也是折叠。」
+- **交互**：点卡片上的净盈亏区域 → 收起明细（买入/卖出/差价/手续费/佣金明细/印花税/新持仓成本/预估结果文字），只留「净盈亏大数字 + 百分比 + 成本 a → b · 手续费 c」一行；再点一下展开。右上角「复制」按钮不触发折叠（`event.stopPropagation`）
+- **记忆规则**：
+  - 游客：存 `localStorage.tcalc_result_fold_v1`
+  - 登录用户：写 `user_profiles.result_folded`（新增列 `boolean not null default false`），登录时云端优先、写回本地缓存 → 换设备/换浏览器一致
+  - 默认展开，只有用户手动折叠过才是折叠
+- **代码**：新增 `applyResultFold()` / `toggleResultFold()` / `restoreResultFoldState()` / `saveResultFoldToCloud()` / `loadResultFoldFromCloudIntoUI()`；`calculate()` 末尾生成摘要并在展示时应用折叠态；`afterLoginSuccess()` 与 `initApp()` 各补一次云端拉取
+- **数据库**：`alter table public.user_profiles add column if not exists result_folded boolean not null default false`（RLS 未动，复用「只能改自己那行」策略）
+- **验收**：本地 7 项 —— 计算结果出现 / 点区折叠 / 摘要正确 / 明细隐藏 / 刷新保持 / 重新计算仍折叠 / 复制按钮不误触；线上 `t.ai-zhihui.cn` 实测折叠与刷新保持均通过、无 pageerror；RLS 用事务模拟实测「自己更新成功、跨用户更新 0 行、回滚后三账号数据未变」
+
 ## 2026-12-03 10:55 费率设置移到底部，改为折叠条（main 部署）
 - **需求原文**：「做T计算器，费率设置，这个位置要挪动一下」→ 选定方案 B：挪到页面底部、放在「持仓总览 / 回本计算器」那排链接上方，做成折叠条
 - **改动**（仅 `index.html`）：
