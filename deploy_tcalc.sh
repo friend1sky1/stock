@@ -29,6 +29,7 @@ CHECK_ONLY=0
 STAGE=$(mktemp -d /tmp/tcalc-deploy.XXXXXX)
 cleanup() { rm -rf "$STAGE"; }
 trap cleanup EXIT
+mkdir -p "$STAGE/icons" "$STAGE/functions/cloud"
 
 # ── 1. 从 GitHub main 拉「全套」：6 个静态文件 + functions/
 echo "── 拉取线上正式文件 ──"
@@ -37,7 +38,6 @@ for f in "${STATIC_FILES[@]}"; do
     || fail "拉取失败：$f"
   [ -s "$STAGE/$f" ] || fail "$f 是空文件"
 done
-mkdir -p "$STAGE/functions/cloud"
 gh api "$FUNC_API" --jq '.content' | base64 -d > "$STAGE/$FUNC_PATH" || fail "拉取失败：$FUNC_PATH"
 [ -s "$STAGE/$FUNC_PATH" ] || fail "$FUNC_PATH 是空文件"
 
@@ -78,9 +78,10 @@ fi
 echo "── 线上验收 ──"
 for f in "${STATIC_FILES[@]}"; do
   okd=0
+  safe=$(echo "$f" | tr '/' '_')
   for i in 1 2 3 4 5; do
-    curl -sL --max-time 20 "$SITE/$f" -o "$STAGE/live_$f" || true
-    if [ -s "$STAGE/live_$f" ] && cmp -s "$STAGE/$f" "$STAGE/live_$f"; then okd=1; break; fi
+    curl -sL --max-time 20 "$SITE/$f" -o "$STAGE/live_$safe" || true
+    if [ -s "$STAGE/live_$safe" ] && cmp -s "$STAGE/$f" "$STAGE/live_$safe"; then okd=1; break; fi
     sleep 4
   done
   [ $okd -eq 1 ] || fail "线上 $f 与仓库不一致（不是同一个副本）"
