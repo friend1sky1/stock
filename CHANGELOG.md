@@ -1,5 +1,17 @@
 # 更新日志（新→旧）
 
+## 2026-12-08 16:00 做T计算器支持安装到手机（PWA，安卓/苹果通用）（main 部署）
+- **需求原文**：「能做一个手机上可以用、可以安装的版本吗？我用的是安卓手机」
+- **方案**：做成 PWA（可安装网页应用），不另做 APK —— 手机上「添加到主屏幕」即为独立图标、全屏无地址栏，且**每次打开自动是最新版**
+- **新增文件**：`manifest.webmanifest`（名称/主题色/图标/快捷方式：持仓总览、回本计算器）、`sw.js`（Service Worker）、`icons/`（192/512/maskable/apple-touch 四张，`gen_icons.py` 可重新生成）
+- **`sw.js` 策略**（关键：不制造「旧页面」）：
+  1. 页面导航 → **网络优先**，失败才回落缓存（有网就是最新，不可能卡旧版）
+  2. 静态资源 → 先给缓存、后台更新
+  3. `/cloud` 云通道、跨域行情接口 → **完全不接管、不缓存**
+- **`index.html`**：接 manifest、theme-color、apple 系列 meta；注册 SW（仅 https）；`beforeinstallprompt` 触发时左下角出现「安装到手机」小胶囊，点一次即调起系统安装，装完不再提
+- **`deploy_tcalc.sh`**：部署清单从 6 个扩到 12 个（+manifest+sw+4 图标），并新增断言：manifest 必须含 `"display": "standalone"`、sw.js 必须含 `caches.open`、四张图标非空、线上四件套必须 200
+- **验收**：线上 12 文件逐个 md5 与仓库一致；manifest `content-type: application/manifest+json`；SW 注册成功、scope=`https://t.ai-zhihui.cn/`、state=activated；390×844 手机视口无横向溢出；`/cloud` 仍由 Functions 应答、匿名读表 `[]`
+
 ## 2026-12-08 15:55 新增持仓：成本价/持仓数量支持左右拖动改数值（main 部署）
 - **需求原文**：「这个成本价要能够左右滑动，带上滑动功能，也就是左右拖动能够改变数字的大小。」
 - **改动**（`index.html`）：新增 `bindModalSwipe()`（pointer 事件，鼠标与手指通用）
