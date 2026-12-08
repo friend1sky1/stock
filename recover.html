@@ -203,6 +203,7 @@ input[data-swipe]{ touch-action:pan-y; }
         <label class="chk" for="buyFeeIncluded"><input id="buyFeeIncluded" type="checkbox" checked>成本价已含买入费</label>
         <span class="comm-inline">佣金率：万分之（<input id="commRate" type="number" step="0.001" min="0" value="1.854">）</span>
         <span class="comm-inline">最低佣金（<input id="minComm" type="number" step="1" min="0" value="5">）元</span>
+        <span class="comm-inline" id="feeBadge" style="display:none;color:#B45C00"></span>
         <span class="fee-tiny"><span>印花税卖出万5（基金免）</span><span>过户费万0.1</span></span>
       </div>
 
@@ -320,12 +321,44 @@ function goBack(){
   }
 
   /* 费用参数 */
+  /* 品种识别：沪 5xxxxx / 深 15·16·18xxxx = 场内基金（ETF/LOF）→ 免印花税、免过户费 */
+  function isFundCode(){
+    var s = ($('code').value || '').replace(/[^0-9]/g, '');
+    if(s.length !== 6) return false;
+    var p2 = s.slice(0, 2);
+    return s.charAt(0) === '5' || p2 === '15' || p2 === '16' || p2 === '18';
+  }
+  /* 股票/基金各自记住的佣金率（默认 股票万1.854 / 基金万2），改过一个不影响另一个 */
+  var RATE_KEY = 'recover_rates_v1';
+  function loadRates(){
+    try{
+      var o = JSON.parse(localStorage.getItem(RATE_KEY) || '{}') || {};
+      return { stock: (+o.stock > 0 ? +o.stock : 1.854), fund: (+o.fund > 0 ? +o.fund : 2) };
+    }catch(e){ return { stock: 1.854, fund: 2 }; }
+  }
+  var _rates = loadRates();
+  function saveRates(){
+    try{ localStorage.setItem(RATE_KEY, JSON.stringify(_rates)); }catch(e){}
+  }
+  /* 代码变化 → 自动带出该品种的佣金率 + 口径提示（用户仍可手改） */
+  function syncRateByCode(){
+    var kind = isFundCode() ? 'fund' : 'stock';
+    var el = $('commRate');
+    if(el) el.value = _rates[kind];
+    var b = $('feeBadge');
+    if(b){
+      if(kind === 'fund'){ b.textContent = '基金口径：免印花税、免过户费'; b.style.display = ''; }
+      else { b.textContent = ''; b.style.display = 'none'; }
+    }
+  }
   function feeParams(){
+    var fund = isFundCode();
     return {
-      cr: getNum('commRate', 3) / 10000,   // 佣金费率（可改，默认万3）
+      cr: getNum('commRate', fund ? 2 : 1.854) / 10000,   // 佣金费率（按品种自动带出，可改）
       minC: Math.max(0, getNum('minComm', 5)),  // 最低佣金（可改，默认5元）
-      stamp: 0.0005,                         // 印花税 卖出（固定）
-      tr: 0.00001,                           // 过户费（固定）
+      stamp: fund ? 0 : 0.0005,               // 印花税 卖出（股票 0.05%，场内基金免）
+      tr: fund ? 0 : 0.00001,                 // 过户费（股票双向 0.001%，场内基金免）
+      fund: fund,
       included: $('buyFeeIncluded').checked
     };
   }
@@ -929,12 +962,22 @@ function goBack(){
         if(o[keys[i]] != null && o[keys[i]] !== '' && $(keys[i])) $(keys[i]).value = o[keys[i]];
       }
       if(o.included != null) $('buyFeeIncluded').checked = !!o.included;
+      /* 记下上次的佣金率，再按当前品种带出（股票/基金各记一份） */
+      var rc = parseFloat($('commRate').value);
+      if(isFinite(rc) && rc > 0) _rates[isFundCode() ? 'fund' : 'stock'] = rc;
+      syncRateByCode();
       /* 上次补仓价还在「跟随现价」状态 → 继续跟随；已手动改过 → 守住用户的值 */
       if(o.addAuto) lastAutoAddPrice = String($('addPrice').value || '');
       return true;
     }catch(e){ return false; }
   }
-  function onFormChange(){
+  function onFormChange(e){
+    var id = (e && e.target && e.target.id) ? e.target.id : '';
+    if(id === 'code') syncRateByCode();                     // 换代码 → 自动切到该品种的佣金口径
+    if(id === 'commRate'){                                  // 手改佣金率 → 记到当前品种名下
+      var v = parseFloat($('commRate').value);
+      if(isFinite(v) && v > 0){ _rates[isFundCode() ? 'fund' : 'stock'] = v; saveRates(); }
+    }
     var pv = parseFloat($('price').value);
     if(isFinite(pv) && pv > 0) syncAddPriceToPrice();      // 改了现价，补仓价跟着走（除非已手动设过）
     compute();
@@ -1011,6 +1054,7 @@ function goBack(){
     if(!it) return;
     $('name').value = it.name;
     $('code').value = it.code.slice(2);                  // 填 6 位数字，取价时自动识别沪深/北交所
+    syncRateByCode();                                    // 选中持仓后按品种切佣金口径
     /* 选中自己的持仓时：股数与成本一并带过来 */
     if(it.holdQty > 0) $('shares').value = it.holdQty;
     if(it.costPrice > 0) $('cost').value = it.costPrice;
