@@ -1,5 +1,12 @@
 # 更新日志（新→旧）
 
+## 2026-12-08 15:20 修复：部署漏传 functions/ 导致「云端通道异常」（main 部署）
+- **现象**：宝华截图顶部红条「云端通道异常：网站上的 /cloud 转发没在工作，登录和同步会失败」
+- **根因**：今日两次部署的暂存目录只放了 6 个静态文件，**漏了 `functions/`**。`t-calc` 是 direct upload，每次部署都是整站替换 → Pages Functions（`functions/cloud/[[path]].js` 的 /cloud 转发）被一起删掉。静态文件 POST 返回 405、GET /cloud 回落成 index.html
+- **修复**：暂存目录补入 `functions/cloud/[[path]].js` 再部署，日志出现「Uploading Functions bundle」
+- **验收**：GET /cloud 返回函数 JSON（`{"error":"requested path is invalid"}` 属正常）；`/cloud/auth/v1/health` 带 apikey → 200 GoTrue；`/cloud/rest/v1/user_profiles?select=user_id` 匿名 → `[]`（RLS 仍正常）；三个静态文件与本地 md5 一致
+- **铁律**：改 t-calc 部署，暂存目录必须是「6 个静态文件 + functions/」全套，少一样就会把云通道删了
+
 ## 2026-12-08 15:05 回本计算器：按代码自动识别基金口径（免印花税/过户费）（main 部署）
 - **需求原文**：「要」（让回本计算器也按代码自动认）
 - **改动**（`recover.html`）：
