@@ -14,7 +14,9 @@ PROJECT="t-calc"
 BRANCH="main"
 SITE="https://t.ai-zhihui.cn"
 SECRETS="/root/.openclaw/workspace/.secrets/cloudflare_pages.env"
-STATIC_FILES=(index.html overview.html recover.html clear.html stock_names.js supabase.min.js)
+STATIC_FILES=(index.html overview.html recover.html clear.html stock_names.js supabase.min.js \
+              manifest.webmanifest sw.js \
+              icons/icon-192.png icons/icon-512.png icons/icon-maskable-512.png icons/apple-touch-icon-180.png)
 FUNC_PATH="functions/cloud/[[path]].js"
 FUNC_API="repos/$REPO/contents/functions/cloud/%5B%5Bpath%5D%5D.js?ref=$BRANCH"
 
@@ -42,6 +44,12 @@ gh api "$FUNC_API" --jq '.content' | base64 -d > "$STAGE/$FUNC_PATH" || fail "�
 # ── 2. 前置校验：函数必须真的在里面（不是占位、不是 404 页面）
 grep -q "UPSTREAM" "$STAGE/$FUNC_PATH" || fail "$FUNC_PATH 内容异常（找不到 UPSTREAM），可能拉到了错误页面"
 grep -q "<!DOCTYPE html>" "$STAGE/$FUNC_PATH" && fail "$FUNC_PATH 里是 HTML，说明拉错了"
+# PWA 三件套必须真的在（manifest / sw / 图标），否则手机上装不了
+grep -q '"display": "standalone"' "$STAGE/manifest.webmanifest" || fail "manifest 缺 standalone，手机装不成 App"
+grep -q "caches.open" "$STAGE/sw.js" || fail "sw.js 内容异常（找不到 caches.open）"
+for ic in icons/icon-192.png icons/icon-512.png icons/icon-maskable-512.png icons/apple-touch-icon-180.png; do
+  [ -s "$STAGE/$ic" ] || fail "图标缺失：$ic"
+done
 ok "待部署：${#STATIC_FILES[@]} 个静态文件 + $FUNC_PATH（$(wc -c < "$STAGE/$FUNC_PATH") 字节）"
 
 # 公开密钥（网页里本来就有，用于验收读表）
@@ -95,6 +103,13 @@ ok "/cloud 由 Functions 应答"
 CODE=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "$SITE/cloud/auth/v1/health" -H "apikey: $APKEY")
 [ "$CODE" = "200" ] || fail "/cloud/auth/v1/health 返回 $CODE（应为 200）→ 上游数据库不通"
 ok "/cloud → 数据库健康 200"
+
+# PWA 资源必须可访问（手机上才能安装）
+for f in manifest.webmanifest sw.js icons/icon-192.png icons/icon-512.png; do
+  CODE=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "$SITE/$f")
+  [ "$CODE" = "200" ] || fail "$f 线上返回 $CODE（应为 200）→ 手机装不了 App"
+done
+ok "PWA 资源齐全（manifest / sw.js / 图标 均 200）"
 
 ANON=$(curl -s --max-time 20 "$SITE/cloud/rest/v1/user_profiles?select=user_id&limit=3" -H "apikey: $APKEY")
 [ "$ANON" = "[]" ] || fail "匿名读 user_profiles 返回「$ANON」（应为 []）→ 行级权限可能被放开"
