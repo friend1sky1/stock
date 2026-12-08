@@ -694,6 +694,16 @@ html, body {
 .name-suggest .s-empty {
   padding: 10px 12px; font-size: 0.8rem; color: var(--text-muted); cursor: default;
 }
+/* 成本价下方：行情建议（今日开盘 / 现价），点一下才填入 */
+.price-suggest { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.price-suggest:empty { display: none; }
+.price-suggest button {
+  padding: 5px 10px; border-radius: 999px; border: 1px solid var(--border);
+  background: var(--bg); color: var(--text-secondary); font-size: 0.78rem;
+  font-family: inherit; cursor: pointer;
+}
+.price-suggest button:hover { border-color: var(--profit); color: var(--profit); }
+.price-suggest button b { color: var(--profit); font-weight: 600; margin-left: 3px; }
 .modal-actions {
   display: flex; gap: 8px; margin-top: 12px;
 }
@@ -1070,21 +1080,22 @@ const CLIENT_OPTS = { auth: { storageKey: 'sb-idindbktqpjulhvcvcdj-auth-token' }
     <div class="field">
       <label>股票名称</label>
       <div class="name-suggest-wrap">
-        <input type="text" id="modalName" placeholder="如：云铝股份（需从列表选择）" maxlength="8" autocomplete="off">
+        <input type="text" id="modalName" placeholder="如：云铝股份（需从列表选择）" maxlength="12" autocomplete="off" autocorrect="off" spellcheck="false">
         <ul class="name-suggest" id="nameSuggest"></ul>
       </div>
     </div>
     <div class="field">
-      <label>股票代码<span class="modal-hint" id="modalPriceHint"></span></label>
-      <input type="text" id="modalCode" placeholder="如：600316 / 000725" maxlength="6" inputmode="numeric">
+      <label>股票代码</label>
+      <input type="text" id="modalCode" placeholder="如：600316 / 518880" maxlength="6" inputmode="numeric" autocomplete="off" autocorrect="off" spellcheck="false">
     </div>
     <div class="field">
-      <label>成本价（元）</label>
-      <input type="text" inputmode="decimal" id="modalCost" placeholder="10.00">
+      <label>成本价（元）<span class="modal-hint" id="modalPriceHint"></span></label>
+      <input type="text" inputmode="decimal" id="modalCost" placeholder="10.00" autocomplete="new-password" autocorrect="off" spellcheck="false">
+      <div class="price-suggest" id="modalPriceSuggest"></div>
     </div>
     <div class="field">
       <label>持仓数量（股）</label>
-      <input type="text" inputmode="numeric" id="modalQty" placeholder="1000">
+      <input type="text" inputmode="numeric" id="modalQty" placeholder="1000" autocomplete="new-password" autocorrect="off" spellcheck="false">
     </div>
     <div class="modal-actions">
       <button class="btn-cancel" onclick="closeModal()">取消</button>
@@ -2566,7 +2577,7 @@ async function fetchTodayOpenPrices() {
   const codes = tasks.map(t => t.code).join(',');
   try {
     const resp = await fetch('https://qt.gtimg.cn/q=' + codes);
-    const raw = await resp.text();
+    const raw = _decodeQuote(await resp.arrayBuffer());
     const lines = raw.split(';').filter(l => l.trim());
     let updated = 0;
     const matched = new Set();
@@ -2575,12 +2586,16 @@ async function fetchTodayOpenPrices() {
       if (!m) return;
       const code = m[1].toLowerCase();
       const fields = m[2].split('~');
-      // fields[5] = 今开价
+      // fields[5] = 今开价，fields[3] = 现价，fields[1] = 名称
       const open = parseFloat(fields[5]);
       if (isNaN(open) || open <= 0) return;
       if (!codeToIdx.has(code)) return;
       portfolio[codeToIdx.get(code)].openPrice = open;
       _openCacheSet(code, open);   // 写入当日缓存：新增持仓时直接复用，不重复请求
+      const qPrice = parseFloat(fields[3]);
+      const qName = String(fields[1] || '').trim();
+      _quoteCacheSet(code, { open: round2(open), price: (isNaN(qPrice) || qPrice <= 0) ? null : qPrice, name: qName });
+      if (qName) _nameExtraSet(code, qName);   // 股票库自生长：持仓名称顺手入册
       matched.add(code);
       updated++;
     });
@@ -2638,36 +2653,111 @@ function _openCacheSet(code, open) {
   } catch(e) {}
 }
 
-// 查单只股票今日开盘价：命中当日缓存直接返回（0请求）
+// 当日完整行情缓存（开盘价 + 现价 + 名称），同一请求一次写全，当天不再重复请求
+const QUOTE_CACHE_KEY = 'tcalc_quote_v1';
+function _quoteCacheGet(code) {
+  try {
+    const all = JSON.parse(localStorage.getItem(QUOTE_CACHE_KEY) || '{}');
+    const day = all[_todayStr()];
+    const v = day ? day[String(code).toLowerCase()] : null;
+    return (v && typeof v === 'object') ? v : null;
+  } catch(e) { return null; }
+}
+function _quoteCacheSet(code, q) {
+  try {
+    const today = _todayStr();
+    const all = JSON.parse(localStorage.getItem(QUOTE_CACHE_KEY) || '{}');
+    all[today] = all[today] || {};
+    all[today][String(code).toLowerCase()] = { open: q.open, price: q.price, name: q.name || '' };
+    Object.keys(all).forEach(function(k){ if (k !== today) delete all[k]; }); // 只留当天
+    localStorage.setItem(QUOTE_CACHE_KEY, JSON.stringify(all));
+  } catch(e) {}
+}
+
+// 股票库自生长：行情验证过的「代码→名称」长期留存（ETF/LOF 等字典外品种靠这里入册）
+const NAME_EXTRA_KEY = 'tcalc_name_extra_v1';
+function _nameExtraGet() {
+  try { return JSON.parse(localStorage.getItem(NAME_EXTRA_KEY) || '{}') || {}; } catch(e) { return {}; }
+}
+function _nameExtraSet(code, name) {
+  const nm = String(name || '').trim();
+  if (!code || !nm) return;
+  try {
+    const d = _nameExtraGet();
+    const key = String(code).trim().toLowerCase();
+    if (d[key] === nm) return;
+    d[key] = nm;
+    localStorage.setItem(NAME_EXTRA_KEY, JSON.stringify(d));
+    NAME_TO_CODE = null;    // 字典有变更，重建缓存
+    NAME_TO_CODES = null;
+  } catch(e) {}
+}
+// 合并「内置股票库 + 自生长库」，自生长优先（它经过实时行情验证）
+function getNameDict() {
+  const base = (typeof window.STOCK_NAMES !== 'undefined') ? window.STOCK_NAMES : {};
+  const extra = _nameExtraGet();
+  if (!extra || !Object.keys(extra).length) return base;
+  const merged = {};
+  for (const k in base) merged[k] = base[k];
+  for (const k in extra) { if (extra[k]) merged[String(k).toLowerCase()] = extra[k]; }
+  return merged;
+}
+
+// 查单只股票今日行情（开盘价/现价/名称，同一次请求带回）：命中当日缓存直接返回（0请求）
 function fetchOpenPriceForCode(code) {
   const key = String(code || '').trim().toLowerCase();
   if (!key) return Promise.resolve(null);
+  const cachedQ = _quoteCacheGet(key);
+  if (cachedQ) { cachedQ.fromCache = true; return Promise.resolve(cachedQ); }
   const cached = _openCacheGet(key);
-  if (cached != null) return Promise.resolve(cached);
+  if (cached != null) return Promise.resolve({ open: cached, price: null, name: '', fromCache: true });
   const failAt = _priceFail.get(key);
   if (failAt && Date.now() - failAt < PRICE_FAIL_COOLDOWN) return Promise.resolve(null); // 退避中，不重试
   // 串行队列 + 最小间隔，杜绝并发高频
   const task = _priceChain.then(function() {
     const gap = PRICE_MIN_INTERVAL - (Date.now() - _priceLastAt);
     return (gap > 0 ? _sleep(gap) : Promise.resolve()).then(function() {
-      return fetch('https://qt.gtimg.cn/q=' + key).then(function(resp){ return resp.text(); }).then(function(txt) {
+      return fetch('https://qt.gtimg.cn/q=' + key).then(function(resp){ return resp.arrayBuffer(); }).then(function(buf) {
         _priceLastAt = Date.now();
+        const txt = _decodeQuote(buf);            // 接口是 GBK，中文名称必须按 GBK 解
         const m = txt.match(new RegExp('v_' + key + '="([^"]*)"', 'i'));
-        const open = m ? parseFloat(m[1].split('~')[5]) : NaN;
+        if (!m) { _priceFail.set(key, Date.now()); return null; }
+        const f = m[1].split('~');
+        const name = String(f[1] || '').trim();
+        const price = parseFloat(f[3]);            // fields[3] = 现价
+        const open = parseFloat(f[5]);             // fields[5] = 今开
         if (isNaN(open) || open <= 0) { _priceFail.set(key, Date.now()); return null; }
-        _openCacheSet(key, open);
+        const q = { open: round2(open), price: (isNaN(price) || price <= 0) ? null : price, name: name };
+        _openCacheSet(key, q.open);
+        _quoteCacheSet(key, q);
+        if (q.name) _nameExtraSet(key, q.name);    // 字典里没有的（ETF/LOF等）自动入库
         _priceFail.delete(key);
-        return round2(open);
+        return q;
       });
     });
   }).catch(function(e) {
     _priceLastAt = Date.now();
     _priceFail.set(key, Date.now());
-    console.warn('获取今日开盘价失败：', key, e);
+    console.warn('获取今日行情失败：', key, e);
     return null;
   });
   _priceChain = task.catch(function(){});
   return task;
+}
+
+// GBK 解码（行情接口编码），浏览器不支持时退回 UTF-8
+function _decodeQuote(buf) {
+  try { return new TextDecoder('gbk').decode(buf); }
+  catch(e) {
+    try { return new TextDecoder('utf-8').decode(buf); } catch(e2) { return ''; }
+  }
+}
+
+// 价格展示：最多 3 位小数、去掉末尾 0（ETF 有 0.001 位，股票自然为 2 位）
+function _fmtQuotePrice(v) {
+  const n = Number(v);
+  if (!isFinite(n) || n <= 0) return '';
+  return n.toFixed(3).replace(/0+$/, '').replace(/\.$/, '');
 }
 
 function getModeData(s, mode) {
@@ -2716,29 +2806,55 @@ function setModalPriceHint(text, tone) {
   el.style.color = (tone === 'ok') ? 'var(--profit)' : ((tone === 'warn') ? '#B45C00' : 'var(--text-muted)');
 }
 
-// 新增持仓：按代码取当日开盘价（走限速队列+当日缓存；编辑模式跳过）
+// 新增持仓：成本价下方两枚建议（今日开盘 / 现价），点一下才填入
+function renderPriceSuggest(q) {
+  const box = document.getElementById('modalPriceSuggest');
+  if (!box) return;
+  if (!q || (!(q.open > 0) && !(q.price > 0))) { box.innerHTML = ''; return; }
+  const items = [];
+  if (q.open > 0) items.push({ label: '今日开盘', v: q.open });
+  if (q.price > 0) items.push({ label: '现价', v: q.price });
+  box.innerHTML = items.map(function(it) {
+    return '<button type="button" data-fill="' + it.v + '">' + it.label +
+      '<b>' + _fmtQuotePrice(it.v) + '</b></button>';
+  }).join('');
+}
+
+// 拿到行情后的落地：写入开盘价、名称回填（字典查不到时）、渲染建议
+function applyQuoteToModal(code, q) {
+  _modalOpenPrice = (q.open > 0) ? round2(q.open) : null;
+  renderPriceSuggest(q);
+  const nameInput = document.getElementById('modalName');
+  const dict = getNameDict();
+  if (!dict[code] && q.name && nameInput) {
+    _nameExtraSet(code, q.name);            // 写入自生长库，下次直接命中、零请求
+    if (!nameInput.value.trim() || nameInput.dataset.auto === 'true') {
+      nameInput.value = q.name;
+      nameInput.dataset.auto = 'true';
+    }
+  }
+  setModalPriceHint(q.fromCache ? '（今日已查）' : '');
+}
+
+// 新增持仓：按代码取当日行情（走限速队列+当日缓存；编辑模式跳过）
 async function lookupOpenPriceForModal() {
   const codeInput = document.getElementById('modalCode');
   if (!codeInput || editingStockId) return;
   const digits = String(codeInput.value).trim().replace(/^(sh|sz|bj)/i, '').replace(/\s/g, '');
-  if (!/^\d{6}$/.test(digits)) { _modalOpenPrice = null; setModalPriceHint(''); return; }
+  if (!/^\d{6}$/.test(digits)) { _modalOpenPrice = null; renderPriceSuggest(null); setModalPriceHint(''); return; }
   const code = withExchangePrefix(digits);
   const seq = ++_modalLookupSeq;
-  const cached = _openCacheGet(code);
-  if (cached != null) {
-    _modalOpenPrice = cached;
-    setModalPriceHint('今日开盘价 ' + _fmt2(cached) + '（今日已查，直接采用）', 'ok');
-    return;
-  }
-  setModalPriceHint('正在获取今日开盘价…');
-  const open = await fetchOpenPriceForCode(code);
+  const cached = _quoteCacheGet(code);
+  if (cached) { cached.fromCache = true; applyQuoteToModal(code, cached); return; }
+  setModalPriceHint('正在获取行情…');
+  const q = await fetchOpenPriceForCode(code);
   if (seq !== _modalLookupSeq) return;   // 已有更新的输入，丢弃本次结果
-  if (open != null) {
-    _modalOpenPrice = round2(open);
-    setModalPriceHint('今日开盘价 ' + _fmt2(open) + '，将自动采用', 'ok');
+  if (q) {
+    applyQuoteToModal(code, q);
   } else {
     _modalOpenPrice = null;
-    setModalPriceHint('未取到今日开盘价，将使用成本价', 'warn');
+    renderPriceSuggest(null);
+    setModalPriceHint('未取到行情，将使用成本价', 'warn');
   }
 }
 
@@ -2749,9 +2865,13 @@ function openAddModal() {
   document.getElementById('modalTitle').textContent = '新增持仓';
   document.getElementById('modalCode').value = '';
   document.getElementById('modalName').value = '';
+  document.getElementById('modalName').dataset.auto = 'false';
+  document.getElementById('modalName').dataset.manual = 'false';
+  document.getElementById('modalCode').dataset.manual = 'false';
   document.getElementById('modalCost').value = '';
   document.getElementById('modalQty').value = '';
   setModalPriceHint('');
+  renderPriceSuggest(null);
   hideNameSuggest();
   document.getElementById('editModal').classList.add('show');
   // 名称已移到第一个输入框，新增时默认聚焦名称（选中名称会自动带出代码）
@@ -2769,6 +2889,7 @@ function openEditModal(idx, name, cost, qty) {
   _modalOpenPrice = null;
   _modalLookupSeq++;
   setModalPriceHint('');
+  renderPriceSuggest(null);
   hideNameSuggest();
   document.getElementById('editModal').classList.add('show');
   setTimeout(function(){ document.getElementById('modalCode').focus(); }, 100);
@@ -2782,6 +2903,9 @@ function closeModal() {
 function withExchangePrefix(code) {
   code = String(code).replace(/\s/g, '');
   if (/^(sh|sz|bj)/i.test(code)) return code.toLowerCase();
+  // 基金/ETF/LOF/债券：5 开头→沪，1 开头→深（159xxx 以前被当成沪市，取不到价）
+  if (/^5\d{5}$/.test(code)) return 'sh' + code;
+  if (/^1\d{5}$/.test(code)) return 'sz' + code;
   // 前缀判断，与抓取规则一致
   if (/^(60|68)/.test(code)) return 'sh' + code;
   if (/^(00|30|20)/.test(code)) return 'sz' + code;
@@ -2795,7 +2919,7 @@ let NAME_TO_CODE = null;
 function getNameToCode() {
   if (NAME_TO_CODE) return NAME_TO_CODE;
   NAME_TO_CODE = {};
-  const dict = (typeof window.STOCK_NAMES !== 'undefined') ? window.STOCK_NAMES : {};
+  const dict = getNameDict();
   for (const full in dict) {
     const name = dict[full];
     if (!name) continue;
@@ -2814,7 +2938,7 @@ let NAME_TO_CODES = null;
 function getNameToCodes() {
   if (NAME_TO_CODES) return NAME_TO_CODES;
   NAME_TO_CODES = {};
-  const dict = (typeof window.STOCK_NAMES !== 'undefined') ? window.STOCK_NAMES : {};
+  const dict = getNameDict();
   for (const full in dict) {
     const name = dict[full];
     if (!name) continue;
@@ -2826,8 +2950,8 @@ function getNameToCodes() {
 
 // 市场标签中文
 function marketLabel(code) {
-  if (/^(sh|60|68|90)/.test(code)) return '沪';
-  if (/^(sz|00|30|20)/.test(code)) return '深';
+  if (/^(sh|60|68|90|5)/.test(code)) return '沪';
+  if (/^(sz|00|30|20|1)/.test(code)) return '深';
   if (/^(bj|92|43|83|87|88|4|8)/.test(code)) return '北';
   return '';
 }
@@ -2836,7 +2960,7 @@ function marketLabel(code) {
 function searchStocksByName(keyword) {
   const kw = String(keyword || '').trim();
   if (!kw) return [];
-  const dict = (typeof window.STOCK_NAMES !== 'undefined') ? window.STOCK_NAMES : {};
+  const dict = getNameDict();
   const results = [];
   for (const full in dict) {
     const name = dict[full];
@@ -2912,7 +3036,7 @@ function autoFillNameByCode(codeRaw) {
   const code = String(codeRaw).trim().replace(/^(sh|sz|bj)/i, '').replace(/\s/g, '');
   if (!/^\d{6}$/.test(code)) return;
   const full = withExchangePrefix(code);
-  const dict = (typeof window.STOCK_NAMES !== 'undefined') ? window.STOCK_NAMES : {};
+  const dict = getNameDict();
   if (dict[full]) {
     nameInput.value = dict[full];
     nameInput.dataset.auto = 'true';
@@ -2950,17 +3074,17 @@ async function saveStock() {
     alert('请从联想列表中选择股票（必须带出代码），不允许只录名称');
     return;
   }
-  const fullDict = (typeof window.STOCK_NAMES !== 'undefined') ? window.STOCK_NAMES : {};
+  const fullDict = getNameDict();
   const namesForCode = getNameToCodes()[name] || [];
-  // 点选命中：名称与代码必须是一对真实匹配
+  // 点选命中：名称与代码必须是一对真实匹配（含行情验证过的 ETF/LOF 等自生长名额）
   const isValidMatch = namesForCode.indexOf(code) !== -1;
   if (!isValidMatch) {
     alert('「' + name + '」与代码 ' + code.replace(/^(sh|sz|bj)/i,'') + ' 不匹配，请从联想列表重新选择');
     return;
   }
-  // 名称真实存在性终极校验（防止手输一个字典里没有的名字混过）
+  // 名称真实存在性终极校验（字典内置，或实时行情验证过）
   if (!fullDict[code]) {
-    alert('该代码不存在于股票库，请从联想列表选择');
+    alert('该代码未能验证到真实证券，请核对代码后重试');
     return;
   }
 
@@ -2977,9 +3101,9 @@ async function saveStock() {
     // Add new
     // 开盘价：优先取腾讯财经当日开盘价（走限速队列+当日缓存），未取到则回落成本价
     if (_modalOpenPrice == null && code) {
-      setModalPriceHint('正在获取今日开盘价…');
-      const fetched = await fetchOpenPriceForCode(code);
-      if (fetched != null) _modalOpenPrice = round2(fetched);
+      setModalPriceHint('正在获取行情…');
+      const q = await fetchOpenPriceForCode(code);
+      if (q && q.open > 0) _modalOpenPrice = round2(q.open);
     }
     const op = round2(_modalOpenPrice != null ? _modalOpenPrice : cost);
     if (_modalOpenPrice == null && code) showToast('未取到今日开盘价，暂用成本价', 'warning');
@@ -4197,10 +4321,10 @@ window.__onSbUnavailable = function() {
     nameInput.dataset.manual = 'false';
     autoFillNameByCode(codeInput.value);
     codeInput.dataset.manual = 'true';
-    // 代码填齐6位→防抖500ms后取当日开盘价（限速+当日缓存）
+    // 代码填齐6位→防抖500ms后取当日行情（限速+当日缓存）
     if (_codeLookupTimer) clearTimeout(_codeLookupTimer);
     const digits = String(codeInput.value).replace(/[^\d]/g, '');
-    if (digits.length !== 6) { _modalOpenPrice = null; setModalPriceHint(''); return; }
+    if (digits.length !== 6) { _modalOpenPrice = null; renderPriceSuggest(null); setModalPriceHint(''); return; }
     _codeLookupTimer = setTimeout(function(){ lookupOpenPriceForModal(); }, 500);
   });
   // 输入名称：弹出联想下拉（点选才命中代码），并锁定名称栏
@@ -4217,6 +4341,19 @@ window.__onSbUnavailable = function() {
     // 延迟隐藏，让点击 li 的 mousedown 先执行
     setTimeout(hideNameSuggest, 150);
   });
+
+  // 成本价下方建议：点一下才填入（不自动覆盖成本价、不弹下拉）
+  const priceSuggestBox = document.getElementById('modalPriceSuggest');
+  if (priceSuggestBox) {
+    priceSuggestBox.addEventListener('click', function(e) {
+      const btn = e.target.closest('button[data-fill]');
+      if (!btn) return;
+      e.preventDefault();
+      const v = btn.getAttribute('data-fill');
+      const costEl = document.getElementById('modalCost');
+      if (costEl && v) costEl.value = v;
+    });
+  }
 
   // 联想列表点击/键盘事件（事件委托）
   const suggestBox = document.getElementById('nameSuggest');
