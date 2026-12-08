@@ -3,6 +3,13 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#CC0000">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="做T计算器">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon-180.png">
 <title>做T计算器</title>
 <link rel="icon" type="image/png" href="favicon.png">
 <!-- 字体：不再依赖 Google Fonts（国内常超时 10~20s），改用系统字体栈，秒开 -->
@@ -4744,6 +4751,49 @@ function onToggle(){
   } else {
     setTimeout(__onBarRefresh, 300);
   }
+})();
+</script>
+
+<!-- ===== 可安装到手机（PWA）：注册 Service Worker + 安装提示 ===== -->
+<script>
+(function(){
+  // 1) 注册 SW：只在 https 下注册（本地 file:// 不用）
+  if ('serviceWorker' in navigator && location.protocol === 'https:') {
+    window.addEventListener('load', function(){
+      navigator.serviceWorker.register('/sw.js').catch(function(e){ console.warn('SW 注册失败：', e); });
+    });
+  }
+  // 2) 安卓浏览器支持「安装应用」时，出一个不抢地方的小按钮；装过一次就不再提
+  var deferred = null;
+  var KEY = 'tcalc_install_dismissed_v1';
+  try { if (localStorage.getItem(KEY) === '1') return; } catch(e) {}
+  window.addEventListener('beforeinstallprompt', function(e){
+    e.preventDefault(); deferred = e; showChip();
+  });
+  window.addEventListener('appinstalled', function(){ hideChip(); try{ localStorage.setItem(KEY,'1'); }catch(e){} });
+
+  var chip = null;
+  function showChip(){
+    if (chip) return;
+    chip = document.createElement('div');
+    chip.id = 'installChip';
+    chip.style.cssText = 'position:fixed;left:12px;bottom:14px;z-index:9998;display:flex;align-items:center;gap:8px;'+
+      'background:#FFF;border:1px solid #C9A84C;border-radius:999px;padding:7px 12px;box-shadow:0 4px 14px rgba(0,0,0,.12);'+
+      'font-size:.78rem;color:#5A6A7A;font-family:inherit;max-width:82vw;';
+    chip.innerHTML = '<span style="color:#CC0000;font-weight:600">安装到手机</span><span style="color:#8a8a8a">像 App 一样全屏打开</span>';
+    var x = document.createElement('span');
+    x.textContent = '✕';
+    x.style.cssText = 'margin-left:4px;color:#bbb;padding:0 2px;cursor:pointer';
+    chip.appendChild(x);
+    chip.addEventListener('click', function(ev){
+      if (ev.target === x) { hideChip(); try{ localStorage.setItem(KEY,'1'); }catch(e){} return; }
+      if (!deferred) return;
+      deferred.prompt();
+      deferred.userChoice.then(function(){ deferred = null; hideChip(); }).catch(function(){ hideChip(); });
+    });
+    document.body.appendChild(chip);
+  }
+  function hideChip(){ if (chip && chip.parentNode) chip.parentNode.removeChild(chip); chip = null; }
 })();
 </script>
 
