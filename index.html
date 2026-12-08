@@ -1086,22 +1086,22 @@ const CLIENT_OPTS = { auth: { storageKey: 'sb-idindbktqpjulhvcvcdj-auth-token' }
     <div class="field">
       <label>股票名称</label>
       <div class="name-suggest-wrap">
-        <input type="text" id="modalName" placeholder="如：云铝股份（需从列表选择）" maxlength="12" autocomplete="off" autocorrect="off" spellcheck="false">
+        <input type="text" id="modalName" name="q_name_v2" placeholder="如：云铝股份（需从列表选择）" maxlength="12" autocomplete="off" autocorrect="off" spellcheck="false">
         <ul class="name-suggest" id="nameSuggest"></ul>
       </div>
     </div>
     <div class="field">
       <label>股票代码</label>
-      <input type="text" id="modalCode" placeholder="如：600316 / 518880" maxlength="6" inputmode="numeric" autocomplete="off" autocorrect="off" spellcheck="false">
+      <input type="text" id="modalCode" name="q_code_v2" placeholder="如：600316 / 518880" maxlength="6" inputmode="numeric" autocomplete="off" autocorrect="off" spellcheck="false">
     </div>
     <div class="field">
       <label>成本价（元）<span class="modal-hint" id="modalPriceHint"></span></label>
-      <input type="text" inputmode="decimal" id="modalCost" placeholder="10.00" autocomplete="new-password" autocorrect="off" spellcheck="false">
+      <input type="text" inputmode="decimal" id="modalCost" name="q_cost_v2" placeholder="10.00" autocomplete="new-password" autocorrect="off" spellcheck="false">
       <div class="price-suggest" id="modalPriceSuggest"></div>
     </div>
     <div class="field">
       <label>持仓数量（股）</label>
-      <input type="text" inputmode="numeric" id="modalQty" placeholder="1000" autocomplete="new-password" autocorrect="off" spellcheck="false">
+      <input type="text" inputmode="numeric" id="modalQty" name="q_qty_v2" placeholder="1000" autocomplete="new-password" autocorrect="off" spellcheck="false">
     </div>
     <div class="modal-actions">
       <button class="btn-cancel" onclick="closeModal()">取消</button>
