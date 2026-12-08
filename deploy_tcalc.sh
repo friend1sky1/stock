@@ -80,7 +80,14 @@ for f in "${STATIC_FILES[@]}"; do
 done
 
 # /cloud 必须由函数应答：裸 GET 应返回函数 JSON，而不是网页
-BODY=$(curl -s --max-time 20 "$SITE/cloud" | head -c 80)
+# 刚部署完 Functions 有 10~30 秒传播延迟，重试 6 次再判死
+BODY=""
+for i in 1 2 3 4 5 6; do
+  BODY=$(curl -s --max-time 20 "$SITE/cloud" | head -c 80)
+  echo "$BODY" | grep -q "requested path is invalid" && break
+  echo "   …/cloud 尚未生效，等待 8 秒（第 $i 次）"
+  BODY=""; sleep 8
+done
 echo "$BODY" | grep -q "requested path is invalid" \
   || fail "/cloud 没被函数接管（返回的是「$BODY」）→ 云端通道异常"
 ok "/cloud 由 Functions 应答"
