@@ -1,0 +1,21 @@
+{
+  "name": "做T计算器",
+  "short_name": "做T计算器",
+  "description": "算差价、算佣金与印花税，支持 ETF/LOF 免印花税；可离线打开",
+  "lang": "zh-CN",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#FDFBF7",
+  "theme_color": "#CC0000",
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "持仓总览", "url": "/overview.html" },
+    { "name": "回本计算器", "url": "/recover.html" }
+  ]
+}
