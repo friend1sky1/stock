@@ -1023,19 +1023,25 @@ const CLIENT_OPTS = { auth: { storageKey: 'sb-idindbktqpjulhvcvcdj-auth-token' }
     <div class="fee-card" id="feeCard">
       <div class="fee-head" onclick="toggleFeeCard()">
         <span class="fee-title">⚙️ 费率设置</span>
-        <span class="fee-brief" id="feeBrief">万分之3（最低5元）</span>
+        <span class="fee-brief" id="feeBrief">万分之1.854（最低5元）</span>
         <span class="fee-arrow">▾</span>
       </div>
       <div class="fee-body">
         <div class="fee-row">
-          <label>佣金</label>
+          <label>股票佣金</label>
           <span class="desc">万分之</span>
-          <input type="number" id="feeCommWan" class="fee-input" step="0.001" min="0.01" max="3" value="3" onchange="onFeeCommChange()" oninput="onFeeCommInput()">
+          <input type="number" id="feeCommWan" class="fee-input" step="0.001" min="0.01" max="3" value="1.854" onchange="onFeeCommChange()" oninput="onFeeCommInput()">
           <span class="desc">（最低5元，上限万分之3）</span>
         </div>
+        <div class="fee-row">
+          <label>基金佣金</label>
+          <span class="desc">万分之</span>
+          <input type="number" id="feeFundWan" class="fee-input" step="0.001" min="0.01" max="3" value="2" onchange="onFeeFundChange()" oninput="onFeeFundInput()">
+          <span class="desc">（ETF/LOF 等场内基金，最低5元）</span>
+        </div>
         <div class="fee-info">
-          <span>印花税 0.05%（卖出单向）</span>
-          <span>过户费 0.001%（双向）</span>
+          <span>股票：印花税 0.05%（卖出）+ 过户费 0.001%（双向）</span>
+          <span>基金/ETF：免印花税、免过户费</span>
         </div>
       </div>
     </div>
@@ -1974,10 +1980,29 @@ let portfolio = [];       // [{ id, name, costPrice, holdQty, mode, openPrice, t
 let currentStockIndex = 0;
 let currentMode = 'reverse';
 let editingStockId = null;
-// 交易佣金费率（单位：万，即万分之几；新用户默认万3，上限万3）
-let feeCommRateWan = 3;
-const FEE_COMM_DEFAULT_WAN = 3;
+// 交易佣金费率（单位：万，即万分之几）
+// 股票默认万 1.854（宝华券商实际费率）；场内基金（ETF/LOF）默认万 2
+let feeCommRateWan = 1.854;
+const FEE_COMM_DEFAULT_WAN = 1.854;
 const FEE_COMM_MAX_WAN = 3;
+let feeFundRateWan = 2;
+const FEE_FUND_DEFAULT_WAN = 2;
+const FEE_FUND_MAX_WAN = 3;
+
+// 证券类型：stock 股票 / fund 场内基金(ETF/LOF) / bond 可转债
+// 判据：沪 5xxxxx、深 15/16/18xxxx = 场内基金；11xxxx(沪)/12xxxx(深) = 可转债
+function securityKindOf(code) {
+  const c = String(code || '').toLowerCase().replace(/^(sh|sz|bj)/, '').replace(/\s/g, '');
+  if (!/^\d{6}$/.test(c)) return 'stock';
+  if (/^(11|12)/.test(c)) return 'bond';
+  if (/^5/.test(c) || /^(15|16|18)/.test(c)) return 'fund';
+  return 'stock';
+}
+// 当前正在操作的持仓品种
+function currentStockKind() {
+  const s = (portfolio && portfolio[currentStockIndex]) ? portfolio[currentStockIndex] : null;
+  return securityKindOf(s && s.code ? s.code : '');
+}
 
 // ===== 费率设置折叠条（底部，一次性设置项）=====
 const FEE_OPEN_KEY = 'tcalc_fee_open_v1';
@@ -1993,7 +2018,13 @@ function updateFeeBrief(v) {
   if (!el) return;
   let val = (typeof v === 'number' && v > 0) ? v : feeCommRateWan;
   val = Math.round(val * 1000) / 1000;
-  el.textContent = '万分之' + val + '（最低5元）';
+  const kind = currentStockKind();
+  if (kind === 'fund') {
+    const f = Math.round(feeFundRateWan * 1000) / 1000;
+    el.textContent = '基金万' + f + '（股票万' + val + '，最低5元）';
+  } else {
+    el.textContent = '万分之' + val + '（最低5元）';
+  }
 }
 // 恢复上次的展开/收起状态
 function restoreFeeCardState() {
@@ -2256,6 +2287,7 @@ function loadData() {
   const feeEl = document.getElementById('feeCommWan');
   if (feeEl) feeEl.value = feeCommRateWan;
   updateFeeBrief(feeCommRateWan);
+  restoreFundRateFromPrefs();
 }
 
 // 【独立函数】仅从本地 prefs 读取佣金费率并更新 UI（不碰持仓，可安全在初始化调用）
@@ -2272,9 +2304,59 @@ function loadFeeRateFromLocal() {
   const feeEl = document.getElementById('feeCommWan');
   if (feeEl) feeEl.value = feeCommRateWan;
   updateFeeBrief(feeCommRateWan);
+  restoreFundRateFromPrefs();
 }
 
-// 登录后从云端拉取该账号的佣金费率（云端优先）
+// 恢复场内基金佣金（本地 prefs）+ 一次性把旧的默认万3迁移成实际万1.854
+function restoreFundRateFromPrefs() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY_PREFS);
+    const p = raw ? (JSON.parse(raw) || {}) : {};
+    const f = parseFloat(p.feeFundRateWan);
+    if (f > 0) feeFundRateWan = Math.min(f, FEE_FUND_MAX_WAN);
+    // 旧版默认值是万3，与宝华券商实际不符；只迁移一次，改过的不动
+    if (feeCommRateWan === 3 && !localStorage.getItem('tcalc_fee_1854_v1')) {
+      feeCommRateWan = FEE_COMM_DEFAULT_WAN;
+      p.feeCommRateWan = feeCommRateWan;
+      localStorage.setItem(STORAGE_KEY_PREFS, JSON.stringify(p));
+      localStorage.setItem('tcalc_fee_1854_v1', '1');
+      const ce = document.getElementById('feeCommWan');
+      if (ce) ce.value = feeCommRateWan;
+      if (typeof showToast === 'function') {
+        showToast('佣金已按你的实际费率更新为万分之1.854（可在费率设置里改）', 'success');
+      }
+    }
+  } catch(e) { console.warn('restoreFundRateFromPrefs:', e); }
+  const fe = document.getElementById('feeFundWan');
+  if (fe) fe.value = feeFundRateWan;
+  updateFeeBrief(feeCommRateWan);
+}
+
+// 基金佣金输入（实时钳制）
+function onFeeFundInput() {
+  const el = document.getElementById('feeFundWan');
+  const v = parseFloat(el.value);
+  if (isNaN(v) || v <= 0) return;
+  feeFundRateWan = Math.min(v, FEE_FUND_MAX_WAN);
+}
+// 基金佣金：归一化 + 本地持久化
+function onFeeFundChange() {
+  const el = document.getElementById('feeFundWan');
+  let v = parseFloat(el.value);
+  if (isNaN(v) || v <= 0) v = FEE_FUND_DEFAULT_WAN;
+  if (v > FEE_FUND_MAX_WAN) v = FEE_FUND_MAX_WAN;
+  v = Math.round(v * 1000) / 1000;
+  feeFundRateWan = v;
+  el.value = v;
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY_PREFS);
+    const p = raw ? (JSON.parse(raw) || {}) : {};
+    p.feeFundRateWan = v;
+    localStorage.setItem(STORAGE_KEY_PREFS, JSON.stringify(p));
+  } catch(e) {}
+  updateFeeBrief(feeCommRateWan);
+  showToast('基金佣金已保存：万分之' + v, 'success');
+}
 async function loadFeeRateFromCloudIntoUI() {
   const v = await loadFeeRateFromCloud();
   if (v == null) return;
@@ -2780,6 +2862,7 @@ function loadStockIntoForm() {
   const mode = s.mode || 'reverse';
   currentMode = mode;
   applyModeUI(mode);
+  updateFeeBrief(feeCommRateWan);   // 切换持仓时费率摘要跟随品种（股票/基金）
   // 按模式读取操作参数
   const d = getModeData(s, mode);
   document.getElementById('costPrice').value = s.costPrice;  // 成本价保留原始精度(4位)
@@ -3632,16 +3715,19 @@ async function loadFeeRateFromCloud() {
   } catch(e) { console.error('loadFeeRateFromCloud exception:', e); return null; }
 }
 
-function calcFee(amount, isSell) {
-  let commRate = feeCommRateWan / 10000;
-  let comm = amount * commRate;
-  let minComm = 5;
+function calcFee(amount, isSell, kind) {
+  kind = kind || currentStockKind();
+  const isFund = (kind === 'fund');
+  // 佣金：股票按股票费率，场内基金按基金费率；都是最低 5 元
+  const wan = isFund ? feeFundRateWan : feeCommRateWan;
+  let comm = amount * wan / 10000;
+  const minComm = 5;
   if (comm > 0 && comm < minComm) comm = minComm;
-  let stampRate = 0.05 / 100;
-  let stamp = isSell ? amount * stampRate : 0;
-  let transRate = 0.001 / 100;
-  let trans = amount * transRate;
-  return { comm, stamp, trans, total: comm + stamp + trans };
+  // 印花税 0.05%（卖出单向）：仅股票，场外基金/ETF 免
+  const stamp = (isSell && !isFund) ? amount * (0.05 / 100) : 0;
+  // 过户费 0.000.001（双向）：仅股票，场内基金不交
+  const trans = isFund ? 0 : amount * (0.001 / 100);
+  return { comm, stamp, trans, total: comm + stamp + trans, kind };
 }
 
 function fmtMoney(v) {
@@ -3772,7 +3858,9 @@ function calculate() {
   document.getElementById('commDetail').textContent =
     '佣金 ' + fmtMoney(commTotal) + '（买' + fmtMoney(fee1.comm) + ' + 卖' + fmtMoney(fee2.comm) + '）';
   document.getElementById('taxDetail').textContent =
-    '印花税 ' + fmtMoney(fee1.stamp + fee2.stamp) + ' + 过户费 ' + fmtMoney(fee1.trans + fee2.trans);
+    (currentStockKind() === 'fund')
+      ? '印花税、过户费 0（基金免征）'
+      : ('印花税 ' + fmtMoney(fee1.stamp + fee2.stamp) + ' + 过户费 ' + fmtMoney(fee1.trans + fee2.trans));
 
   const bigEl = document.getElementById('resultBig');
   if (diff >= 0) {
