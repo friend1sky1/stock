@@ -4443,6 +4443,47 @@ window.__onSbUnavailable = function() {
     });
   }
 
+  // ── 成本价 / 持仓数量：左右拖动改数值（每 8px 一格；竖划不抢页面滚动）──
+  (function bindModalSwipe(){
+    var SWIPE_PX = 8;
+    function bind(id, step, dec){
+      var el = document.getElementById(id);
+      if(!el) return;
+      var pid = null, sx = 0, sy = 0, sv = 0, moved = false;
+      el.addEventListener('pointerdown', function(e){
+        if(e.pointerType === 'mouse' && e.button !== 0) return;
+        pid = e.pointerId; sx = e.clientX; sy = e.clientY;
+        sv = parseFloat(el.value) || 0; moved = false;
+      });
+      el.addEventListener('pointermove', function(e){
+        if(pid !== e.pointerId) return;
+        var dx = e.clientX - sx, dy = e.clientY - sy;
+        if(!moved){
+          if(Math.abs(dx) < 6) return;
+          if(Math.abs(dy) > Math.abs(dx)){ pid = null; return; }   // 竖着划：还给页面滚动
+          moved = true;
+          try{ el.setPointerCapture(e.pointerId); }catch(_e){}
+        }
+        e.preventDefault();
+        var v = sv + Math.round(dx / SWIPE_PX) * step;
+        if(v < 0) v = 0;
+        if(dec == null){
+          el.value = String(Math.round(v));
+        } else {
+          el.value = v.toFixed(dec).replace(/\.?0+$/, '');
+        }
+        try{ el.setSelectionRange(0, 0); }catch(_e){}
+      });
+      function end(e){ if(pid !== e.pointerId) return; pid = null; moved = false; }
+      el.addEventListener('pointerup', end);
+      el.addEventListener('pointercancel', end);
+      el.addEventListener('selectstart', function(e){ if(moved) e.preventDefault(); });
+      el.addEventListener('dragstart', function(e){ e.preventDefault(); });
+    }
+    bind('modalCost', 0.01, 4);   // 成本价：步进 0.01 元，最多 4 位小数
+    bind('modalQty', 100, null);  // 持仓数量：步进 100 股
+  })();
+
   // 联想列表点击/键盘事件（事件委托）
   const suggestBox = document.getElementById('nameSuggest');
   if (suggestBox) {
