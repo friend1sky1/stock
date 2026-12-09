@@ -15,7 +15,7 @@ BRANCH="main"
 SITE="https://t.ai-zhihui.cn"
 SECRETS="/root/.openclaw/workspace/.secrets/cloudflare_pages.env"
 STATIC_FILES=(index.html overview.html recover.html clear.html stock_names.js supabase.min.js \
-              manifest.webmanifest sw.js \
+              manifest.webmanifest sw.js favicon.ico \
               icons/icon-192.png icons/icon-512.png icons/icon-maskable-512.png icons/apple-touch-icon-180.png)
 FUNC_PATH="functions/cloud/[[path]].js"
 FUNC_API="repos/$REPO/contents/functions/cloud/%5B%5Bpath%5D%5D.js?ref=$BRANCH"
@@ -47,6 +47,8 @@ grep -q "<!DOCTYPE html>" "$STAGE/$FUNC_PATH" && fail "$FUNC_PATH 里是 HTML，
 # PWA 三件套必须真的在（manifest / sw / 图标），否则手机上装不了
 grep -q '"display": "standalone"' "$STAGE/manifest.webmanifest" || fail "manifest 缺 standalone，手机装不成 App"
 grep -q "caches.open" "$STAGE/sw.js" || fail "sw.js 内容异常（找不到 caches.open）"
+# favicon.ico 必须是真图标，不能是 HTML（Pages 的 SPA 兜底会把 /favicon.ico 返回 index.html）
+head -c 4 "$STAGE/favicon.ico" | grep -q "<" && fail "favicon.ico 是 HTML，说明拉错了（SPA 兜底页面）"
 for ic in icons/icon-192.png icons/icon-512.png icons/icon-maskable-512.png icons/apple-touch-icon-180.png; do
   [ -s "$STAGE/$ic" ] || fail "图标缺失：$ic"
 done
