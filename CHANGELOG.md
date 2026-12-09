@@ -1,5 +1,15 @@
 # 更新日志（新→旧）
 
+## 2026-12-10 03:20 修「添加到桌面」图标不更新：favicon.ico 是假的 + 图标链接加版本号（main 部署）
+- **现象**：华为浏览器打开 t.ai-zhihui.cn → 添加到桌面，生成的 App 图标还是旧 logo
+- **根因**：`/favicon.ico` 在 Cloudflare Pages 上被 **SPA 兜底**接住，返回的是 `index.html`（HTTP 200、`content-type: text/html`）——浏览器按 `/favicon.ico` 要图标，拿到一坨 HTML，只能回落到它自己缓存的旧图标
+- **修复**：
+  1. 新增真 `favicon.ico`（由 `icons/source-logo.png` 生成，16/32/48/64 四档 PNG-in-ICO，12.7 KB）
+  2. `index.html`：两个图标链接加 `?v=20261210`（**华为浏览器按 URL 缓存图标**，换 URL 才会重取），并补一行 `<link rel="icon" href="/favicon.ico" sizes="48x48">`
+  3. `sw.js`：VERSION → `tcalc-20261210-1`，`SHELL` 加 `/favicon.ico`
+  4. `deploy_tcalc.sh`：`favicon.ico` 进部署清单，新增断言「favicon.ico 必须是图标，不能是 HTML」——防止这个坑复发
+- **用户侧必须做**（图标在创建时就定死）：删掉桌面上那个旧图标 → 清华为浏览器缓存 → 重新添加到桌面
+
 ## 2026-12-09 14:40 换新 logo：深红衬线 T / 米色纸纹方框（main 部署）
 - **需求原文**：「请帮我把logo换成这个」（附图：256×256 深红 T + 米色纸纹圆角方）
 - **母版入库**：`icons/source-logo.png`（256×256，唯一母版，以后改图标只换这一张再跑脚本）
