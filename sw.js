@@ -5,7 +5,7 @@
    2) 静态资源 → 先给缓存、后台悄悄更新（stale-while-revalidate）
    3) /cloud 云通道与所有跨域请求（腾讯行情等）一律不接管、不缓存
 */
-const VERSION = 'tcalc-20261208-1';
+const VERSION = 'tcalc-20261209-1';
 const SHELL = [
   '/',
   '/index.html',
