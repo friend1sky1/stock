@@ -14,12 +14,12 @@
   --muted:#2c2620;
 }
 *{box-sizing:border-box;margin:0;padding:0}
-body{font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;background:var(--bg);color:var(--text);padding:20px}
-.container{max-width:900px;margin:0 auto}
-.back-bar{margin-bottom:2px}
+body{font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;background:var(--bg);color:var(--text);padding:14px 12px 28px;-webkit-text-size-adjust:100%}
+.container{max-width:880px;margin:0 auto}
+.back-bar{margin-bottom:6px}
 .back-bar a{display:inline-flex;align-items:center;gap:3px;font-size:.85rem;font-weight:600;color:#C9A227;text-decoration:none;padding:2px 2px 2px 0;-webkit-tap-highlight-color:transparent}
 .back-bar a:hover{color:#A8871B;text-decoration:underline}
-h1{font-size:24px;margin-bottom:4px;color:var(--primary);font-weight:700;letter-spacing:2px;font-family:"PingFang SC","Microsoft YaHei","Source Han Serif SC","Noto Serif SC",sans-serif}
+h1{font-size:24px;margin-bottom:16px;color:var(--primary);font-weight:700;letter-spacing:2px;font-family:"PingFang SC","Microsoft YaHei","Source Han Serif SC","Noto Serif SC",sans-serif}
 .summary-card{border:1px solid #e3c96a;background:linear-gradient(180deg,#fffdf7 0%,#faf1d8 100%)}
 #summary{font-size:16px;line-height:1.7;color:var(--text);text-align:center}
 #summary b{color:var(--primary);font-size:18px}
@@ -33,55 +33,50 @@ details.fold-card summary::-webkit-details-marker{display:none}
 details.fold-card summary::before{content:"▼";color:#fffdf7;background:#C9A227;font-size:8px;font-weight:700;width:16px;height:16px;line-height:16px;text-align:center;border-radius:50%;transition:transform .2s;flex-shrink:0}
 details.fold-card[open] summary::before{transform:rotate(180deg)}
 details.fold-card.noarrow summary::before{content:none}
-.card{background:var(--card);border-radius:10px;padding:8px 10px;margin-bottom:8px;border:1px solid var(--border);box-shadow:0 1px 2px rgba(150,110,30,.06)}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
-.limit-txt{font-size:13px;color:var(--muted);white-space:nowrap}
-.limit-txt b{color:var(--text);font-weight:700}
-.meta-line{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin-top:10px;font-size:13px;color:var(--muted)}
-.meta-line .chk{font-size:13px}
-.meta-line .chk input{width:14px;height:14px;accent-color:var(--primary)}
-.comm-inline{white-space:nowrap}
-.comm-inline input{width:48px;padding:4px 6px;border:1px solid var(--border);border-radius:6px;font-size:13px;text-align:center;background:#fffdf7;margin:0 2px;outline:none}
-.comm-inline input:focus{border-color:var(--primary)}
-.big-field label{font-size:16px;font-weight:700;color:var(--text)}
-.big-field input{font-size:18px;font-weight:600;padding:8px 10px}
-.row-inline{display:flex;align-items:center;gap:20px;flex-wrap:wrap}
-.row-inline .pair{display:flex;align-items:center;gap:5px}
-.row-inline label{font-size:15px;font-weight:600;color:var(--text);white-space:nowrap;min-width:3.4em;text-align:center}
-.row-inline input{width:110px;padding:6px 9px;border:1px solid var(--border);border-radius:8px;font-size:16px;font-weight:600;outline:none;background:#fff;text-align:center}
-.row-inline input:focus{border-color:var(--primary)}
-.row-inline select{width:76px;padding:6px 9px;border:1px solid var(--border);border-radius:8px;font-size:15px;outline:none;background:#fff;text-align:center}
-.row-inline select:focus{border-color:var(--primary)}
+/* ===== 卡片与栅格（2026-12-10 界面重构：留白优先 · 标签在上 · 一格一字段） ===== */
+.card{background:var(--card);border-radius:14px;padding:16px 14px;margin-bottom:14px;border:1px solid var(--border);box-shadow:0 2px 6px rgba(150,110,30,.07)}
+details.card.fold{margin-top:0}
+.card-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px 12px;flex-wrap:wrap;margin-bottom:14px}
+.card-title{font-size:16px;font-weight:700;color:var(--text);letter-spacing:.5px}
+.card-hint{font-size:13px;color:var(--muted);line-height:1.5}
+.card-hint b{color:var(--text);font-weight:700}
+/* 字段栅格：标签在上、输入框占满整格，杜绝横向挤成一排 */
+.f-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media(min-width:700px){.f-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.f-grid.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+.f-item{display:flex;flex-direction:column;gap:6px;min-width:0}
+.f-item>label{font-size:13px;font-weight:600;color:var(--muted);padding-left:2px;line-height:1.3}
+.f-ctl{position:relative;display:block}
+.f-ctl input{width:100%;padding:12px 10px;border:1px solid var(--border);border-radius:10px;font-size:16px;font-weight:600;color:var(--text);background:#fff;text-align:center;outline:none}
+.f-ctl input:focus{border-color:var(--primary);box-shadow:0 0 0 3px rgba(204,0,0,.08)}
+.f-ctl .unit{position:absolute;right:10px;top:50%;transform:translateY(-50%);font-size:13px;color:var(--muted);pointer-events:none}
+.f-ctl.has-unit input{padding-right:32px}
+.f-ctl input::placeholder{color:#b9ab8e;font-weight:400}
 input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
 input[type=number]{appearance:textfield;-moz-appearance:textfield}
-.big-field .unit{font-size:15px;color:var(--muted)}
-.fee-tiny{font-size:13px;color:var(--muted)}
-.fee-tiny span{margin-left:18px}
+.fee-tiny{font-size:13px;color:var(--muted);line-height:1.7}
+.fee-tiny span{margin-left:14px}
 .fee-tiny span:first-child{margin-left:0}
 .footer-quote{text-align:center;font-size:14px;color:var(--muted);margin:26px 0 12px;transition:opacity 1.5s ease;min-height:22px;opacity:0}
-.field{display:flex;align-items:center;gap:4px}
-.field label{font-size:14px;color:var(--text);white-space:nowrap;flex-shrink:0;font-weight:600}
-.field input,.field select{flex:1;min-width:0;max-width:230px;padding:6px 9px;border:1px solid var(--border);border-radius:8px;font-size:14px;outline:none;background:#ffffff;text-align:center}
-.field input:focus,.field select:focus{border-color:var(--primary)}
-.field .unit{font-size:14px;color:var(--muted);white-space:nowrap;flex-shrink:0}
-#code{flex:none;width:100px}
-.status-grid{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
-.status-grid .field{justify-content:flex-start}
-.status-grid .field input{flex:0 1 112px;width:112px;max-width:112px}
-.chk{display:flex;align-items:center;gap:6px;font-size:13px;white-space:nowrap}
-.chk input{width:16px;height:16px;accent-color:var(--primary)}
+/* 现价 / 取价操作区 */
+.quote-row{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;margin-top:14px}
+.quote-row .f-item{flex:1 1 130px}
+.quote-row .f-item.act{flex:0 0 auto}
+.btn-row{display:flex;gap:8px}
+.btn-row .btn{flex:1 1 auto;padding:12px 14px;border-radius:10px;font-size:15px;white-space:nowrap}
+#quoteMsg{flex:1 1 100%;min-width:0}
+#quoteMsg .result-msg{margin-top:8px;padding:9px 11px;font-size:13.5px;line-height:1.5;white-space:normal;word-break:break-word}
+#lossShow{margin-top:10px}
+.chk{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--text);white-space:nowrap;cursor:pointer;user-select:none;min-height:44px}
+.chk input{width:17px;height:17px;accent-color:var(--primary);flex:none}
 #price.stale{border-color:#CC0000;background:#fff4f2}
-#quoteMsg{flex:1;min-width:0;margin-left:4px}
-#quoteMsg .result-msg{margin:0;padding:0;background:none;border:none;border-radius:0;font-size:13px;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.quote-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-start;margin-top:6px}
-.quote-row .field label{min-width:3.4em;text-align:center}
 .btn{display:inline-block;padding:6px 14px;border:none;border-radius:8px;background:var(--primary);color:#fff;font-size:14px;cursor:pointer}
 .btn:hover{background:#A30000}
 .btn:disabled{opacity:.6;cursor:not-allowed}
 .btn2{background:#8a7a5e}
 .btn2:hover{background:#6f6350}
-.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:6px}
-.stat{background:#ffffff;border:1px solid var(--border);border-radius:10px;padding:8px;text-align:center}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.stat{background:#ffffff;border:1px solid var(--border);border-radius:12px;padding:12px 10px;text-align:center}
 .stat .k{font-size:12px;color:var(--muted)}
 .stat .v{font-size:19px;font-weight:700;margin-top:4px;word-break:break-all}
 .stat .d{font-size:14px;color:var(--muted);margin-top:3px}
@@ -117,7 +112,7 @@ tr.sel td.hl,tr.sel td.red{font-weight:700}
 td.lup{text-align:center;font-size:17px}
 tr.sel td.lup{font-weight:700}
 .note{font-size:13px;color:var(--muted);line-height:1.8;margin-top:12px;background:#fbf5e6;border:1px dashed #d9c9a3;border-radius:8px;padding:10px 12px}
-.tbl-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:6px}
+.table-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
 .tbl-title{font-size:15px;font-weight:700;color:var(--text)}
 .tbl-tip{font-size:12px;color:var(--muted);font-weight:400;margin-left:8px}
 .tbl-count{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted);white-space:nowrap}
@@ -162,8 +157,11 @@ thead th{font-size:14px}
 .footer-quote,.result-msg,.bar-label,.btn{font-size:15px}
 .note{font-size:13px}
 /* 名称联想下拉 */
-.name-wrap{position:relative;display:inline-block}
-.name-arrow{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:16px;height:22px;border:none;background:transparent;color:var(--muted);cursor:pointer;font-size:10px;line-height:1;padding:0;display:flex;align-items:center;justify-content:center;border-radius:4px}
+.name-wrap{position:relative;display:block}
+.name-wrap>input{width:100%;padding:12px 30px 12px 10px;border:1px solid var(--border);border-radius:10px;font-size:16px;font-weight:600;color:var(--text);background:#fff;text-align:center;outline:none}
+.name-wrap>input:focus{border-color:var(--primary);box-shadow:0 0 0 3px rgba(204,0,0,.08)}
+.name-wrap>input::placeholder{color:#b9ab8e;font-weight:400}
+.name-arrow{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:26px;height:38px;border:none;background:transparent;color:var(--muted);cursor:pointer;font-size:11px;line-height:1;padding:0;display:flex;align-items:center;justify-content:center;border-radius:6px}
 .name-arrow:hover{color:var(--gold);background:#f7ecc9}
 .name-drop .drop-hd{display:block;padding:5px 9px;font-size:11.5px;color:var(--muted);background:#f3ead1;border-bottom:1px solid #e8dcbb;position:sticky;top:0;z-index:1}
 .name-drop .drop-item .qt{font-size:11.5px;color:var(--muted);margin-left:4px;white-space:nowrap}
@@ -180,10 +178,25 @@ input#addPrice.hl{
   background:#fffbe9 !important;
   font-weight:800; font-size:17px; color:#8a5a00;
   box-shadow:0 0 0 3px rgba(201,168,76,.16);
-  border-radius:8px; text-align:center; width:98px;
+  border-radius:10px; text-align:center; width:100%; padding:12px 10px;
 }
+.f-ctl.has-unit input#addPrice.hl{padding-right:32px}
 /* 左右滑动改数值：横向手势留给自己，纵向仍能滚页面 */
 input[data-swipe]{ touch-action:pan-y; }
+/* ===== 移动端收紧：表格与窄屏 ===== */
+@media (max-width:600px){
+  th,td{padding:9px 7px;font-size:13px}
+  thead th{font-size:12.5px}
+  .tbl-count input[type=range]{width:86px}
+  .tbl-tip{display:block;margin-left:0;margin-top:3px}
+  .bar-legend{padding:0 2%}
+  .note{padding:10px}
+}
+@media (max-width:380px){
+  .f-grid,.f-grid.two{gap:10px}
+  .card{padding:14px 11px}
+  .btn-row .btn{padding:11px 10px;font-size:14px}
+}
 </style>
 </head>
 <script src="stock_names.js" defer></script>
@@ -191,50 +204,94 @@ input[data-swipe]{ touch-action:pan-y; }
 <div class="container">
   <div class="back-bar"><a href="index.html" id="backLink" onclick="return goBack()">← 返回做T计算器</a></div>
   <h1>📈 回本计算器</h1>
-  <div class="card">
-      <div class="row-inline">
-        <span class="pair"><label>名称</label><span class="name-wrap"><input id="name" type="text" value="京东方A" style="width:110px;padding-right:20px" autocomplete="off" placeholder="输入名称"><button type="button" id="nameArrow" class="name-arrow" aria-label="选择我的持仓" title="选择我的持仓">▾</button><div class="name-drop" id="nameDrop"></div></span></span>
-        <span class="pair"><label>代码</label><input id="code" type="text" value="000725" style="width:110px"></span>
-        <span class="pair"><label>股数</label><input id="shares" type="number" step="100" min="0" value="500" style="width:110px"><span class="unit">股</span></span>
-        <span class="pair"><label>成本</label><input id="cost" type="number" step="0.0001" min="0" value="27.0032" style="width:110px"><span class="unit">元</span></span>
+  <section class="card">
+    <div class="card-head">
+      <span class="card-title">① 持仓信息</span>
+      <span class="card-hint">该股票最大涨幅 <b id="limitShow">10%</b></span>
+    </div>
+    <div class="f-grid">
+      <div class="f-item">
+        <label for="name">名称</label>
+        <span class="name-wrap">
+          <input id="name" type="text" value="京东方A" autocomplete="off" placeholder="输入名称">
+          <button type="button" id="nameArrow" class="name-arrow" aria-label="选择我的持仓" title="选择我的持仓">▾</button>
+          <div class="name-drop" id="nameDrop"></div>
+        </span>
       </div>
-      <div class="meta-line">
-        <span class="limit-txt" style="margin-top:0">该股票最大涨幅：<b id="limitShow">10%</b></span>
-        <label class="chk" for="buyFeeIncluded"><input id="buyFeeIncluded" type="checkbox" checked>成本价已含买入费</label>
-        <span class="comm-inline">佣金率：万分之（<input id="commRate" type="number" step="0.001" min="0" value="1.854">）</span>
-        <span class="comm-inline">最低佣金（<input id="minComm" type="number" step="1" min="0" value="5">）元</span>
-        <span class="comm-inline" id="feeBadge" style="display:none;color:#B45C00"></span>
-        <span class="fee-tiny"><span>印花税卖出万5（基金免）</span><span>过户费万0.1</span></span>
+      <div class="f-item">
+        <label for="code">代码</label>
+        <span class="f-ctl"><input id="code" type="text" value="000725" placeholder="6位代码"></span>
       </div>
+      <div class="f-item">
+        <label for="shares">持股数量</label>
+        <span class="f-ctl has-unit"><input id="shares" type="number" step="100" min="0" value="500"><span class="unit">股</span></span>
+      </div>
+      <div class="f-item">
+        <label for="cost">成本价</label>
+        <span class="f-ctl has-unit"><input id="cost" type="number" step="0.0001" min="0" value="27.0032"><span class="unit">元</span></span>
+      </div>
+    </div>
 
-    <div class="quote-row" style="margin-top:6px">
-      <div class="field">
-        <label>现价</label>
-        <input id="price" type="number" step="0.01" min="0" value="" style="flex:none;width:110px"><span class="unit">元</span>
+    <div class="quote-row">
+      <div class="f-item">
+        <label for="price">现价</label>
+        <span class="f-ctl has-unit"><input id="price" type="number" step="0.01" min="0" value=""><span class="unit">元</span></span>
       </div>
-      <button id="quoteBtn" class="btn" type="button">获取现价</button>
-      <button id="netBtn" class="btn btn2" type="button">网络自检</button>
+      <div class="f-item act">
+        <label aria-hidden="true">&nbsp;</label>
+        <div class="btn-row">
+          <button id="quoteBtn" class="btn" type="button">获取现价</button>
+          <button id="netBtn" class="btn btn2" type="button">网络自检</button>
+        </div>
+      </div>
       <div id="quoteMsg"></div>
     </div>
     <div id="lossShow"></div>
-  </div>
+  </section>
 
-  <div class="card">
-    <div class="row-inline">
-      <span class="pair"><label>补仓价</label><input id="addPrice" class="hl" type="number" step="0.01" min="0" value="" placeholder="自动取现价"><span class="unit">元</span></span>
-      <span class="pair"><label>补仓数</label><input id="addShares" type="number" step="100" min="0" value="1000"><span class="unit">股</span></span>
+  <details class="card fold">
+    <summary>⚙️ 费用参数<span class="card-hint" id="feeSummary" style="margin-left:8px">佣金万1.854 · 最低5元 · 成本已含买入费</span></summary>
+    <div class="f-grid two" style="margin-top:14px">
+      <div class="f-item">
+        <label for="commRate">佣金率（万分之）</label>
+        <span class="f-ctl"><input id="commRate" type="number" step="0.001" min="0" value="1.854"></span>
+      </div>
+      <div class="f-item">
+        <label for="minComm">最低佣金（元）</label>
+        <span class="f-ctl"><input id="minComm" type="number" step="1" min="0" value="5"></span>
+      </div>
     </div>
-  </div>
+    <label class="chk" for="buyFeeIncluded" style="margin-top:4px"><input id="buyFeeIncluded" type="checkbox" checked>成本价已含买入费</label>
+    <div class="fee-tiny" id="feeBadge" style="display:none;color:#B45C00"></div>
+    <div class="fee-tiny" style="margin-top:2px"><span>印花税卖出万5（基金免）</span><span>过户费万0.1</span></div>
+  </details>
 
-  <div class="card">
-    <div class="tbl-head">
-      <span class="tbl-title">补仓方案 <span class="tbl-tip">点一行，补仓数自动更新</span></span>
+  <section class="card">
+    <div class="card-head">
+      <span class="card-title">② 补仓设置</span>
+      <span class="card-hint">点下方方案行可自动填入</span>
+    </div>
+    <div class="f-grid two">
+      <div class="f-item">
+        <label for="addPrice">补仓价</label>
+        <span class="f-ctl has-unit"><input id="addPrice" class="hl" type="number" step="0.01" min="0" value="" placeholder="自动取现价"><span class="unit">元</span></span>
+      </div>
+      <div class="f-item">
+        <label for="addShares">补仓股数</label>
+        <span class="f-ctl has-unit"><input id="addShares" type="number" step="100" min="0" value="1000"><span class="unit">股</span></span>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <span class="card-title">③ 补仓方案<span class="tbl-tip">点一行，补仓数自动更新</span></span>
       <span class="tbl-count">方案个数
         <input type="range" id="planCount" min="3" max="8" step="1" value="5">
         <b id="planCountVal">5</b>
       </span>
     </div>
-    <div style="overflow-x:auto">
+    <div class="table-wrap">
       <table id="planTable">
           <thead>
             <tr>
@@ -250,8 +307,7 @@ input[data-swipe]{ touch-action:pan-y; }
           <tbody></tbody>
         </table>
       </div>
-      </details>
-  </div>
+  </section>
 
   <div class="card spotlight">
     <details class="fold-card" open>
@@ -402,6 +458,10 @@ function goBack(){
     var limit = getLimit();
     $('limitShow').textContent = limit + '%';
     var fp = feeParams();
+    /* 费用参数折叠后，摘要行始终显示当前口径（一眼可见，点开可改） */
+    var fsEl = $('feeSummary');
+    if(fsEl) fsEl.textContent = '佣金万' + getNum('commRate', 1.854) + ' · 最低' + getNum('minComm', 5) + '元 · '
+      + (fp.included ? '成本已含买入费' : '成本未含买入费') + (fp.fund ? ' · 基金口径' : '');
 
     if(!okNum(price) || !okNum(cost) || !okNum(shares)){
       $('summary').innerHTML = '请填写现价、成本价、股数';
