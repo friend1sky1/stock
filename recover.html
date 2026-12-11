@@ -44,6 +44,10 @@ details.card.fold{margin-top:0}
 .f-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 @media(min-width:700px){.f-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
 .f-grid.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+.f-grid.three{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(min-width:700px){.f-grid.three{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.f-ctl input[readonly]{background:#f7f3ea;color:var(--text);font-weight:700;cursor:default}
+.f-ctl input[readonly]:focus{border-color:var(--border);box-shadow:none}
 .f-item{display:flex;flex-direction:column;gap:6px;min-width:0}
 .f-item>label{font-size:13px;font-weight:600;color:var(--muted);padding-left:2px;line-height:1.3}
 .f-ctl{position:relative;display:block}
@@ -193,7 +197,7 @@ input[data-swipe]{ touch-action:pan-y; }
   .note{padding:10px}
 }
 @media (max-width:380px){
-  .f-grid,.f-grid.two{gap:10px}
+  .f-grid,.f-grid.two,.f-grid.three{gap:10px}
   .card{padding:14px 11px}
   .btn-row .btn{padding:11px 10px;font-size:14px}
 }
@@ -271,7 +275,7 @@ input[data-swipe]{ touch-action:pan-y; }
       <span class="card-title">② 补仓设置</span>
       <span class="card-hint">点下方方案行可自动填入</span>
     </div>
-    <div class="f-grid two">
+    <div class="f-grid three">
       <div class="f-item">
         <label for="addPrice">补仓价</label>
         <span class="f-ctl has-unit"><input id="addPrice" class="hl" type="number" step="0.01" min="0" value="" placeholder="自动取现价"><span class="unit">元</span></span>
@@ -279,6 +283,10 @@ input[data-swipe]{ touch-action:pan-y; }
       <div class="f-item">
         <label for="addShares">补仓股数</label>
         <span class="f-ctl has-unit"><input id="addShares" type="number" step="100" min="0" value="1000"><span class="unit">股</span></span>
+      </div>
+      <div class="f-item">
+        <label for="addInv">新投入</label>
+        <span class="f-ctl has-unit"><input id="addInv" type="text" readonly value="" placeholder="自动计算" title="补仓价 × 补仓股数 + 买入费（佣金、过户费），与方案表「新投入」同口径"><span class="unit">元</span></span>
       </div>
     </div>
   </section>
@@ -469,6 +477,7 @@ function goBack(){
       $('curBarLabel').textContent = '';
       $('lossShow').innerHTML = '';
       $('lossShow').className = '';
+      $('addInv').value = '';
       $('addStats').innerHTML = '';
       $('planTable').querySelector('tbody').innerHTML = '';
       return;
@@ -488,6 +497,8 @@ function goBack(){
     /* ===== 补仓后 ===== */
     var addCost = addPrice * addShares;
     var addFee = (addShares > 0 && addCost > 0) ? buyFee(addCost, fp, true) : 0;   // 未补仓不收保底佣金
+    /* ②卡片里的「新投入」= 补仓价×股数 + 买入费，与③方案表同口径，只读自动算 */
+    $('addInv').value = (addShares > 0 && addCost > 0) ? sharesFmt(addCost + addFee) : '';
     var inv1 = inv0 + addCost + addFee;
     var newShares = shares + addShares;
     var avg1 = newShares > 0 ? inv1 / newShares : NaN;
