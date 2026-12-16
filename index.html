@@ -2211,7 +2211,8 @@ async function loadDataFromCloud() {
     data.forEach(row => { seen.set(row.name, row); });
     const deduped = Array.from(seen.values());
     portfolio = deduped.map(row => {
-      const op = round2(parseFloat(row.open_price) || 10);
+      const kind = securityKindOf(row.code);   // ETF/场内基金 → 价格 3 位小数，其余 2 位
+      const op = round2(parseFloat(row.open_price) || 10, kind);
       return {
         id: row.id,
         name: row.name,
@@ -2222,15 +2223,15 @@ async function loadDataFromCloud() {
         mode: row.mode || 'reverse',
         // 倒T参数（tPrice1/tQty/tPrice2）默认跟随开盘价
         reverse: {
-          tPrice1: round2(parseFloat(row.t_price1) || op),
+          tPrice1: round2(parseFloat(row.t_price1) || op, kind),
           tQty: parseInt(row.t_qty) || 1000,
-          tPrice2: round2(parseFloat(row.t_price2) || op),
+          tPrice2: round2(parseFloat(row.t_price2) || op, kind),
         },
         // 正T参数（新增字段 n_ 前缀）
         normal: {
-          tPrice1: round2(parseFloat(row.n_t_price1) || op),
+          tPrice1: round2(parseFloat(row.n_t_price1) || op, kind),
           tQty: parseInt(row.n_t_qty) || 1000,
-          tPrice2: round2(parseFloat(row.n_t_price2) || op),
+          tPrice2: round2(parseFloat(row.n_t_price2) || op, kind),
         },
       };
     });
@@ -2250,30 +2251,31 @@ function loadData() {
     try { portfolio = JSON.parse(rawP); } catch(e) { portfolio = []; }
   }
   portfolio.forEach(s => {
+    const kind = securityKindOf(s.code);   // ETF 3 位小数、股票 2 位
     if (!s.mode) s.mode = 'reverse';
     if (s.openPrice == null) s.openPrice = 10;
-    if (typeof s.openPrice === 'number' && s.openPrice > 0) s.openPrice = round2(s.openPrice);
+    if (typeof s.openPrice === 'number' && s.openPrice > 0) s.openPrice = round2(s.openPrice, kind);
     const op = (typeof s.openPrice === 'number' && s.openPrice > 0) ? s.openPrice : 10;
     // 兼容旧格式：旧数据在顶层 tPrice1/tQty/tPrice2
     if (!s.reverse && !s.normal) {
       s.reverse = {
-        tPrice1: round2(s.tPrice1 || op),
+        tPrice1: round2(s.tPrice1 || op, kind),
         tQty: s.tQty || 1000,
-        tPrice2: round2(s.tPrice2 || op),
+        tPrice2: round2(s.tPrice2 || op, kind),
       };
       s.normal = {
-        tPrice1: round2(s.tPrice1 || op),
+        tPrice1: round2(s.tPrice1 || op, kind),
         tQty: s.tQty || 1000,
-        tPrice2: round2(s.tPrice2 || op),
+        tPrice2: round2(s.tPrice2 || op, kind),
       };
     }
     if (!s.reverse) s.reverse = {};
     if (!s.normal) s.normal = {};
-    // 做T价格参数统一两位小数（成本价精度不动）
+    // 做T价格参数按品种小数位归一（ETF 3 位、股票 2 位；成本价精度不动）
     ['reverse','normal'].forEach(function(m){
       if (s[m]) {
-        if (typeof s[m].tPrice1 === 'number') s[m].tPrice1 = round2(s[m].tPrice1);
-        if (typeof s[m].tPrice2 === 'number') s[m].tPrice2 = round2(s[m].tPrice2);
+        if (typeof s[m].tPrice1 === 'number') s[m].tPrice1 = round2(s[m].tPrice1, kind);
+        if (typeof s[m].tPrice2 === 'number') s[m].tPrice2 = round2(s[m].tPrice2, kind);
       }
     });
   });
@@ -2476,7 +2478,7 @@ function buildTabBar() {
     else if (e.deltaMode === 2) delta *= scroller.clientWidth; // 页单位
     e.preventDefault();                             // 拦住页面上下滚，只动标签
     if (raf === null) target = scroller.scrollLeft;
-    target = Math.min(maxScroll(), Math.max(0, target + delta));
+    target = Math.min(maxScroll(), Math.max(0, target + delta * 0.45));  // 0.45：降速，拨一下不飞出去
     if (raf === null) raf = requestAnimationFrame(step);
   }, { passive: false });
   // 手指/鼠标直接拖动标签行时，缓动立刻让位，避免两套目标打架
@@ -2719,7 +2721,7 @@ async function fetchTodayOpenPrices() {
       _openCacheSet(code, open);   // 写入当日缓存：新增持仓时直接复用，不重复请求
       const qPrice = parseFloat(fields[3]);
       const qName = String(fields[1] || '').trim();
-      _quoteCacheSet(code, { open: round2(open), price: (isNaN(qPrice) || qPrice <= 0) ? null : qPrice, name: qName });
+      _quoteCacheSet(code, { open: round2(open, securityKindOf(code)), price: (isNaN(qPrice) || qPrice <= 0) ? null : qPrice, name: qName });
       if (qName) _nameExtraSet(code, qName);   // 股票库自生长：持仓名称顺手入册
       matched.add(code);
       updated++;
@@ -2772,7 +2774,7 @@ function _openCacheSet(code, open) {
     const today = _todayStr();
     const all = JSON.parse(localStorage.getItem(OPEN_CACHE_KEY) || '{}');
     all[today] = all[today] || {};
-    all[today][String(code).toLowerCase()] = round2(open);
+    all[today][String(code).toLowerCase()] = round2(open, securityKindOf(code));
     Object.keys(all).forEach(function(k){ if (k !== today) delete all[k]; }); // 只留当天，防膨胀
     localStorage.setItem(OPEN_CACHE_KEY, JSON.stringify(all));
   } catch(e) {}
@@ -2852,7 +2854,7 @@ function fetchOpenPriceForCode(code) {
         const price = parseFloat(f[3]);            // fields[3] = 现价
         const open = parseFloat(f[5]);             // fields[5] = 今开
         if (isNaN(open) || open <= 0) { _priceFail.set(key, Date.now()); return null; }
-        const q = { open: round2(open), price: (isNaN(price) || price <= 0) ? null : price, name: name };
+        const q = { open: round2(open, securityKindOf(key)), price: (isNaN(price) || price <= 0) ? null : price, name: name };
         _openCacheSet(key, q.open);
         _quoteCacheSet(key, q);
         if (q.name) _nameExtraSet(key, q.name);    // 字典里没有的（ETF/LOF等）自动入库
@@ -2890,7 +2892,7 @@ function getModeData(s, mode) {
   if (!s[m]) s[m] = {};
   const d = s[m];
   // 默认值优先跟随该股开盘价（做T围绕现价，而非写死 10 元）
-  const op = (typeof s.openPrice === 'number' && s.openPrice > 0) ? round2(s.openPrice) : 10;
+  const op = (typeof s.openPrice === 'number' && s.openPrice > 0) ? round2(s.openPrice, securityKindOf(s.code)) : 10;
   if (d.tPrice1 == null) d.tPrice1 = (s.reverse && s.reverse.tPrice1) || s.tPrice1 || op;
   if (d.tQty == null) d.tQty = (s.reverse && s.reverse.tQty) || s.tQty || 1000;
   if (d.tPrice2 == null) d.tPrice2 = (s.reverse && s.reverse.tPrice2) || s.tPrice2 || op;
@@ -2908,7 +2910,9 @@ function loadStockIntoForm() {
   updateFeeBrief(feeCommRateWan);   // 切换持仓时费率摘要跟随品种（股票/基金）
   // 按模式读取操作参数
   const d = getModeData(s, mode);
-  document.getElementById('costPrice').value = s.costPrice;  // 成本价保留原始精度(4位)
+  document.getElementById('costPrice').value = (priceDec(securityKindOf(s.code)) === 3)
+    ? Number(s.costPrice).toFixed(3)   // ETF：成本价 3 位小数
+    : s.costPrice;                     // 股票：保留原始精度（4位）
   document.getElementById('holdQty').value = s.holdQty;
   document.getElementById('openPrice').value = _fmt2((s.openPrice != null && s.openPrice > 0) ? s.openPrice : 10);
   document.getElementById('tPrice1').value = _fmt2(d.tPrice1);
@@ -2948,7 +2952,7 @@ function renderPriceSuggest(q) {
 
 // 拿到行情后的落地：写入开盘价、名称回填（字典查不到时）、渲染建议
 function applyQuoteToModal(code, q) {
-  _modalOpenPrice = (q.open > 0) ? round2(q.open) : null;
+  _modalOpenPrice = (q.open > 0) ? round2(q.open, securityKindOf(code)) : null;
   renderPriceSuggest(q);
   const nameInput = document.getElementById('modalName');
   const dict = getNameDict();
@@ -3229,9 +3233,9 @@ async function saveStock() {
     if (_modalOpenPrice == null && code) {
       setModalPriceHint('正在获取行情…');
       const q = await fetchOpenPriceForCode(code);
-      if (q && q.open > 0) _modalOpenPrice = round2(q.open);
+      if (q && q.open > 0) _modalOpenPrice = round2(q.open, securityKindOf(code));
     }
-    const op = round2(_modalOpenPrice != null ? _modalOpenPrice : cost);
+    const op = round2(_modalOpenPrice != null ? _modalOpenPrice : cost, securityKindOf(code));
     if (_modalOpenPrice == null && code) showToast('未取到今日开盘价，暂用成本价', 'warning');
     const id = (crypto.randomUUID ? crypto.randomUUID() : ('s' + Date.now() + '-' + Math.random().toString(36).slice(2)));
     portfolio.push({
@@ -3341,7 +3345,7 @@ function tQtyBounds() {
 function openPriceBounds() { return { min: 0.01, max: 99999 }; }
 
 function slideStart(e, el, getBounds, onChange, step) {
-  step = step || 0.01;
+  step = step || priceStep();   // 价格步进随品种：股票 0.01、场内基金 0.001
   const pos = e.touches ? e.touches[0] : e;
   slideState = {
     inputEl: el, startX: pos.clientX,
@@ -3366,12 +3370,13 @@ function slideMove(e) {
     const sign = slideState.pixelAccum > 0 ? 1 : -1;
     slideState.pixelAccum -= sign * steps * SLIDE_PIXEL_STEP;
     const s = slideState.step;
-    let newVal = Math.round((slideState.lastVal + sign * steps * s) * 100) / 100;
+    const dec = (s >= 1) ? 0 : priceDec();
+    let newVal = roundP(slideState.lastVal + sign * steps * s, dec);
     const b = slideState.getBounds();
     if (newVal < b.min) newVal = b.min;
     if (newVal > b.max) newVal = b.max;
     slideState.lastVal = newVal;
-    slideState.inputEl.value = (s >= 1) ? Math.round(newVal).toString() : newVal.toFixed(2);
+    slideState.inputEl.value = (s >= 1) ? Math.round(newVal).toString() : newVal.toFixed(priceDec());
     slideState.onChange(newVal);
     saveDebounced();
   }
@@ -3422,10 +3427,13 @@ function applySpin() {
     updateSnapshot();
     return;
   }
-  val = Math.round((val + spinDelta) * 100) / 100;
+  // 价格步进跟随品种：股票 ±0.01、场内基金 ±0.001（ETF 第三位小数也能拨）
+  const dec = priceDec();
+  const sgn = spinDelta >= 0 ? 1 : -1;
+  val = roundP(val + sgn * priceStep(), dec);
   if (val < 0) val = 0;
   if (val > 99999) val = 99999;
-  el.value = val.toFixed(2);
+  el.value = val.toFixed(dec);
   if (spinId === 'tPrice1') updateRefPrice();
   if (spinId === 'tPrice2') document.getElementById('tPrice2').dataset.autoSet = 'false';
   saveDebounced();
@@ -3542,7 +3550,7 @@ function onSlideOpenPrice(newVal) { syncPricesFromOpen(); saveDebounced(); }
 function syncPricesFromOpen() {
   const openP = parseFloat(document.getElementById('openPrice').value);
   if (!isNaN(openP) && openP > 0) {
-    document.getElementById('tPrice1').value = openP.toFixed(2);
+    document.getElementById('tPrice1').value = fmtPrice(openP);
     updateRefPrice();
   }
 }
@@ -3552,7 +3560,7 @@ function applyRatio(ratio) {
   const t1 = parseFloat(document.getElementById('tPrice1').value);
   if (!isNaN(t1) && t1 > 0) {
     const t2 = document.getElementById('tPrice2');
-    t2.value = (t1 * ratio).toFixed(2);
+    t2.value = fmtPrice(t1 * ratio);
     t2.dataset.autoSet = 'false';
     document.getElementById('refTag99').classList.toggle('active', ratio === 0.99);
     document.getElementById('refTag995').classList.toggle('active', ratio === 0.995);
@@ -3567,28 +3575,48 @@ function updateRefPrice() {
     const t2 = document.getElementById('tPrice2');
     if (!t2.value || t2.dataset.autoSet === 'true') {
       const ratio = currentMode === 'reverse' ? 0.99 : 1.01;
-      t2.value = (t1 * ratio).toFixed(2);
+      t2.value = fmtPrice(t1 * ratio);
       t2.dataset.autoSet = 'true';
     }
   }
 }
 
-// 数值归一：四舍五入到2位小数（价格输入统一入口）
-function round2(v) {
-  return Math.round(v * 100) / 100;
+// ===== ETF 价格精度（2026-12-16 宝华定）=====
+// 只要是场内基金（ETF/LOF：代码 5xxxxx 或 15/16/18xxxx），
+// 成本价、卖出价、开盘价、预期价等一切价格一律 3 位小数；股票/可转债维持原样。
+function priceDec(kind) {
+  const k = kind || currentStockKind();
+  return k === 'fund' ? 3 : 2;
 }
-// 价格显示统一两位小数（用于写入输入框）
-function _fmt2(v) {
+function priceStep(kind) { return priceDec(kind) === 3 ? 0.001 : 0.01; }
+function roundP(v, dec) { const p = Math.pow(10, dec); return Math.round(v * p) / p; }
+// 价格归一：按品种取小数位四舍五入（价格输入统一入口；kind 省略 = 当前持仓）
+function round2(v, kind) {
+  return roundP(v, priceDec(kind));
+}
+// 价格显示：按品种取小数位（用于写入输入框）
+function fmtPrice(v, kind) {
+  const dec = priceDec(kind);
   const n = parseFloat(v);
-  return (isNaN(n) ? 0 : round2(n)).toFixed(2);
+  return (isNaN(n) ? 0 : roundP(n, dec)).toFixed(dec);
 }
-// 将输入框当前值四舍五入到2位小数并回写（含空值/非法值保护）
-function roundPriceInput(el) {
+// 兼容旧名（历史调用点一律走这里，自动跟随品种小数位）
+function _fmt2(v) { return fmtPrice(v); }
+// 成本价显示：股票 4 位、基金 3 位
+function fmtCost(v, kind) {
+  const dec = (priceDec(kind) === 3) ? 3 : 4;
+  const n = parseFloat(v);
+  if (isNaN(n)) return '--';
+  return roundP(n, dec).toFixed(dec);
+}
+// 将输入框当前值按品种小数位四舍五入并回写（含空值/非法值保护）
+function roundPriceInput(el, kind) {
   let v = parseFloat(el.value);
   if (isNaN(v)) return;
-  v = round2(v);
+  const dec = priceDec(kind);
+  v = roundP(v, dec);
   if (v < 0) v = 0;
-  el.value = v.toFixed(2);
+  el.value = v.toFixed(dec);
   return v;
 }
 
@@ -3779,8 +3807,11 @@ function fmtMoney(v) {
 }
 
 function fmtMoney4(v) {
-  if (Math.abs(v) < 0.00005) return '0.0000';
-  return v.toFixed(4);
+  // 成本价类显示：股票 4 位小数、场内基金 3 位小数（ETF 规则，2026-12-16）
+  const dec = (priceDec() === 3) ? 3 : 4;
+  const eps = 0.5 / Math.pow(10, dec);
+  if (Math.abs(v) < eps) return (0).toFixed(dec);
+  return v.toFixed(dec);
 }
 
 /* 让 −、= 精确对齐数字的「墨迹视觉中心」：
@@ -4225,7 +4256,7 @@ function onAlertPriceBlur() {
   const el = document.getElementById('alertPrice');
   if (el && el.value) {
     const v = parseFloat(el.value);
-    if (!isNaN(v) && v > 0) el.value = v.toFixed(2);
+    if (!isNaN(v) && v > 0) el.value = fmtPrice(v);
   }
 }
 function saveAlertPriceFromInput() {
@@ -4366,7 +4397,8 @@ async function checkAlertsOnce() {
 function _fireAlert(stock, key, price, a) {
   a.active = false;
   a.wasActive = false;
-  a.lastHit = { price: price.toFixed(2), at: new Date().toLocaleTimeString('zh-CN', { hour12: false }).slice(0, 5) };
+  const pDec = priceDec(securityKindOf(stock && stock.code));   // ETF 3 位、股票 2 位
+  a.lastHit = { price: price.toFixed(pDec), at: new Date().toLocaleTimeString('zh-CN', { hour12: false }).slice(0, 5) };
   _alerts[key] = a;
   _saveAlerts();
 
@@ -4375,7 +4407,7 @@ function _fireAlert(stock, key, price, a) {
   try {
     if ('Notification' in window && Notification.permission === 'granted') {
       new Notification('🔔 到价提醒：' + stock.name, {
-        body: '现价 ' + price.toFixed(2) + ' 元，已' + (a.dir === 'up' ? '上破' : '跌破') + ' ' + a.price + ' 元',
+        body: '现价 ' + price.toFixed(pDec) + ' 元，已' + (a.dir === 'up' ? '上破' : '跌破') + ' ' + a.price + ' 元',
         tag: 'alert-' + key
       });
     }
@@ -4396,7 +4428,7 @@ function _showAlertBanner(stock, price, a) {
     document.body.appendChild(bar);
   }
   bar.style.display = 'block';
-  bar.textContent = '🔔 ' + stock.name + ' 现价 ' + price.toFixed(2) + ' 元，'
+  bar.textContent = '🔔 ' + stock.name + ' 现价 ' + price.toFixed(priceDec(securityKindOf(stock && stock.code))) + ' 元，'
     + (a.dir === 'up' ? '已上破 ' : '已跌破 ') + a.price + ' 元（点此关闭）';
   clearTimeout(bar._t);
   bar._t = setTimeout(function () { bar.style.display = 'none'; }, 60000);
