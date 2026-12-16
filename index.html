@@ -2454,6 +2454,41 @@ function buildTabBar() {
   renderAlertUI();
 }
 
+// ──── 标签行滚轮横滑：鼠标悬停在标签行上拨滚轮 → 标签左右移动（缓动丝滑） ────
+(function initTabWheelScroll() {
+  const row = document.getElementById('stockTabBar');
+  const scroller = document.getElementById('stockTabScroll');
+  if (!row || !scroller) return;
+  let target = 0, raf = null;
+  const maxScroll = () => Math.max(0, scroller.scrollWidth - scroller.clientWidth);
+  function step() {
+    const cur = scroller.scrollLeft;
+    const d = target - cur;
+    if (Math.abs(d) < 0.4) { scroller.scrollLeft = target; raf = null; return; }
+    scroller.scrollLeft = cur + d * 0.16;   // 每帧追 16%，越近越慢，缓动手感
+    raf = requestAnimationFrame(step);
+  }
+  row.addEventListener('wheel', function (e) {
+    if (scroller.scrollWidth <= scroller.clientWidth + 1) return; // 标签没溢出：不拦截，页面照常滚
+    let delta = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
+    if (!delta) return;
+    if (e.deltaMode === 1) delta *= 16;            // 行单位
+    else if (e.deltaMode === 2) delta *= scroller.clientWidth; // 页单位
+    e.preventDefault();                             // 拦住页面上下滚，只动标签
+    if (raf === null) target = scroller.scrollLeft;
+    target = Math.min(maxScroll(), Math.max(0, target + delta));
+    if (raf === null) raf = requestAnimationFrame(step);
+  }, { passive: false });
+  // 手指/鼠标直接拖动标签行时，缓动立刻让位，避免两套目标打架
+  row.addEventListener('pointerdown', function () {
+    if (raf !== null) { cancelAnimationFrame(raf); raf = null; }
+    target = scroller.scrollLeft;
+  });
+  scroller.addEventListener('scroll', function () {
+    if (raf === null) target = scroller.scrollLeft;
+  });
+})();
+
 // ──── Tab Drag (Pointer Events, desktop+mobile unified) ────
 let _dragState = null;
 function initTabDrag() {
