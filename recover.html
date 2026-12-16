@@ -404,6 +404,21 @@ function goBack(){
   function saveRates(){
     try{ localStorage.setItem(RATE_KEY, JSON.stringify(_rates)); }catch(e){}
   }
+  /* ===== ETF 价格精度（2026-12-16 宝华定）=====
+     只要是场内基金（ETF/LOF：5xxxxx 或 15/16/18xxxx），
+     成本价、摊薄成本、回本价、现价等一切价格一律 3 位小数；股票维持原样。 */
+  function isFundCodeStr(c){
+    c = String(c == null ? '' : c).replace(/[^0-9]/g, '');
+    if(c.length !== 6) return false;
+    var p2 = c.slice(0, 2);
+    return c.charAt(0) === '5' || p2 === '15' || p2 === '16' || p2 === '18';
+  }
+  function _isFund(code){ return (code == null || code === '') ? isFundCode() : isFundCodeStr(code); }
+  function pdec(code){ return _isFund(code) ? 3 : 2; }                 // 价格小数位
+  function pfix(v, code){ var n = Number(v); return isFinite(n) ? n.toFixed(pdec(code)) : '-'; }
+  function cfix(v, code){ var n = Number(v); return isFinite(n) ? n.toFixed(_isFund(code) ? 3 : 4) : '-'; }  // 成本类
+  function ceilPrice(v, code){ var p = Math.pow(10, pdec(code)); return Math.ceil(v * p) / p; }  // 回本价向上取整到该位
+
   /* 代码变化 → 自动带出该品种的佣金率 + 口径提示（用户仍可手改） */
   function syncRateByCode(){
     var kind = isFundCode() ? 'fund' : 'stock';
@@ -491,7 +506,7 @@ function goBack(){
     var avg0 = shares > 0 ? inv0 / shares : NaN;               // 原平均成本（与补仓后同口径）
     var curValue = price * shares;
     var loss = inv0 - curValue;
-    var be0 = Math.ceil(solveBe(inv0, shares, fp) * 100) / 100;  // 回本卖出价（含卖出费，统一向上取整到分）
+    var be0 = ceilPrice(solveBe(inv0, shares, fp));  // 回本卖出价（含卖出费，按品种位数向上取整）
     var be0Rise = (be0 / price - 1) * 100;
 
     /* ===== 补仓后 ===== */
@@ -502,7 +517,7 @@ function goBack(){
     var inv1 = inv0 + addCost + addFee;
     var newShares = shares + addShares;
     var avg1 = newShares > 0 ? inv1 / newShares : NaN;
-    var be1 = newShares > 0 ? Math.ceil(solveBe(inv1, newShares, fp) * 100) / 100 : NaN;
+    var be1 = newShares > 0 ? ceilPrice(solveBe(inv1, newShares, fp)) : NaN;
     var be1Rise = (isFinite(be1) && price > 0) ? (be1 / price - 1) * 100 : 0;
     var lup1 = newShares > 0 ? limitUpCount(be1, price, limit) : 0;
 
@@ -510,14 +525,14 @@ function goBack(){
       '<div class="stats">' +
         statCard('新投入', sharesFmt(addCost + addFee), '', addShares>0 ? (addFee>0?'含买入费 '+sharesFmt(addFee):'') : '（未补仓）') +
         statCard('总投入', sharesFmt(inv1)) +
-        statCard('摊薄成本', isFinite(avg1) ? avg1.toFixed(4) : '-', 'blue',
+        statCard('摊薄成本', isFinite(avg1) ? cfix(avg1) : '-', 'blue',
           (isFinite(avg1) && isFinite(avg0))
-            ? '原 ' + avg0.toFixed(4) + ' · 下降 ' + (avg0 - avg1).toFixed(4)
+            ? '原 ' + cfix(avg0) + ' · 下降 ' + cfix(avg0 - avg1)
             : '') +
         statCard('还需几个涨停', lup1 + ' 个', 'blue') +
       '</div>' +
       '<div class="stats" style="margin-top:10px">' +
-        statRow('回本价约为', isFinite(be1) ? be1.toFixed(2) : '-', 'blue') +
+        statRow('回本价约为', isFinite(be1) ? pfix(be1) : '-', 'blue') +
         statRow('回本所需涨幅', isFinite(be1Rise) ? pct(be1Rise) : '-', be1Rise>=0?'red':'green') +
       '</div>';
 
@@ -536,7 +551,7 @@ function goBack(){
       var invN = inv0 + ac + af;
       var tsN = shares + n;
       var avgN = invN / tsN;
-      var beN = Math.ceil(solveBe(invN, tsN, fp) * 100) / 100;   // 与卡片同口径：向上取整到分
+      var beN = ceilPrice(solveBe(invN, tsN, fp));   // 与卡片同口径：按品种位数向上取整
       var riseN = (beN / price - 1) * 100;
       var lupN = limitUpCount(beN, price, limit);
       var isSel = (n === addShares);
@@ -545,7 +560,7 @@ function goBack(){
         '<td>'+sharesFmt(ac + af)+'</td>' +
         '<td>'+sharesFmt(invN)+'</td>' +
         '<td>'+sharesFmt(tsN)+'</td>' +
-        '<td class="hl">'+avgN.toFixed(4)+'</td>' +
+        '<td class="hl">'+cfix(avgN)+'</td>' +
         '<td class="'+(riseN>=0?'red':'')+'">'+pct(riseN)+'</td>' +
         '<td class="lup">'+lupN+'</td>' +
         '</tr>';
@@ -622,7 +637,7 @@ function goBack(){
     }
   }
   function qFill(data){
-    $('price').value = String(data.price);
+    $('price').value = pfix(data.price, data.code);   // 按品种位数：ETF 3 位、股票 2 位
     $('price').classList.remove('stale');
     $('price').title = '';
     syncAddPriceToPrice();
@@ -642,7 +657,7 @@ function goBack(){
     var nm = (data.name && data.name.indexOf('\uFFFD') < 0) ? data.name : ($('name').value || '');
     var nmSafe = esc(nm), codeSafe = esc(data.code);
     var nmHtml = nmSafe ? '<b>' + nmSafe + '</b>（' + codeSafe + '）' : '（' + codeSafe + '）';
-    qSetMsg('✅ ' + nmHtml + '现价 <b>'+price.toFixed(2)+'</b> 元'+chgHtml+stale+'<span style="font-size:12px;color:var(--muted);float:right;line-height:1.7">来源：'+src+' · '+hh+':'+mm+':'+ss+'</span>', 'ok');
+    qSetMsg('✅ ' + nmHtml + '现价 <b>'+pfix(price, data.code)+'</b> 元'+chgHtml+stale+'<span style="font-size:12px;color:var(--muted);float:right;line-height:1.7">来源：'+src+' · '+hh+':'+mm+':'+ss+'</span>', 'ok');
   }
   /* 腾讯：优先 fetch（GBK 解码，兼容禁止外部 script 的环境），被跨域拦截时退回 script 注入 */
   function qTencent(c, cb){
@@ -770,7 +785,7 @@ function goBack(){
         var ago = now - qLast.attempt;
         var agoTxt = ago >= 60000 ? Math.round(ago/60000) + ' 分钟前' : Math.round(ago/1000) + ' 秒前';
         qFill(qLast.data);
-        qSetMsg('⏱️ 冷却期内未重复请求（防连点，每 '+Math.round(QUOTE_COOLDOWN/1000)+' 秒最多 1 次）。显示 '+agoTxt+'获取的缓存：现价 <b>'+qLast.data.price.toFixed(2)+'</b> 元（'+qLast.src+'）', 'ok');
+        qSetMsg('⏱️ 冷却期内未重复请求（防连点，每 '+Math.round(QUOTE_COOLDOWN/1000)+' 秒最多 1 次）。显示 '+agoTxt+'获取的缓存：现价 <b>'+pfix(qLast.data.price, qLast.code)+'</b> 元（'+qLast.src+'）', 'ok');
         done(true);
       } else {
         qSetMsg('⏱️ 请求太频繁，请 '+Math.ceil(wait/1000)+' 秒后再试', 'warn');
@@ -1128,7 +1143,7 @@ function goBack(){
     syncRateByCode();                                    // 选中持仓后按品种切佣金口径
     /* 选中自己的持仓时：股数与成本一并带过来 */
     if(it.holdQty > 0) $('shares').value = it.holdQty;
-    if(it.costPrice > 0) $('cost').value = it.costPrice;
+    if(it.costPrice > 0) $('cost').value = _isFund(it.code) ? Number(it.costPrice).toFixed(3) : it.costPrice;  // ETF 成本价 3 位
     hideNameDrop();
     compute();
     scheduleRemember();
