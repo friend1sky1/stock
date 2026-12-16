@@ -1,5 +1,15 @@
 # 更新日志（新→旧）
 
+## 2026-12-16 12:30 标签滚轮降速 + ETF 价格全面改 3 位小数（main 部署）
+- **滚轮降速（宝华反馈「动得太快」）**：每格滚轮位移 ×0.45，缓动不变，拨一下不再飞出去
+- **ETF 价格 3 位小数（宝华定，已录入经验库）**：只要品种是场内基金（`securityKindOf` = fund：沪 5xxxxx / 深 15·16·18xxxx，ETF/LOF 同口径），**成本价、卖出价、开盘价、预期价、回本价、摊薄成本、现价、到价提醒触发价等一切价格一律 3 位小数**；股票、可转债维持原样（做T价 2 位、成本价 4 位）
+- **实现（三页统一口径）**：
+  1. `index.html`：新增 `priceDec()/priceStep()/roundP()/fmtPrice()/fmtCost()`；`round2`、`_fmt2`、`roundPriceInput`、`fmtMoney4` 全部改为按品种取位；行情/云端/本地载入的 round2 调用点逐个传入该持仓的 `securityKindOf(code)`，避免循环里张冠李戴；滑动与 ±0.01 步进钮、步长同步改为股票 0.01 / 基金 0.001（第三位小数拨得到）；成本价输入框、结果区成本、人话解读、折叠摘要、快照行、到价提醒横幅/系统通知全部跟随
+  2. `overview.html`：新增 `isFundCodeStr/priceDecOf/fmtPriceOf/fmtCostOf`；成本列、现价列、回本带入参数、现价刷新回写、到价提醒全部跟随
+  3. `recover.html`：新增 `isFundCodeStr/pdec/pfix/cfix/ceilPrice`；现价、摊薄成本、回本价（向上取整到 0.001）、方案表、带入成本全部跟随
+- **不动的东西**：金额（差价/手续费/净盈亏）仍 2 位、百分比仍 2 位、市值万位仍 1 位；股票的所有显示一字未改；费率、费用口径、拖拽排序、缓存逻辑均未动
+- **验证**：3 个文件共 11 个内联 script 全部 `node --check` 通过；部署后线上 md5 与仓库一致
+
 ## 2026-12-16 11:47 标签行滚轮横滑：悬停拨滚轮 → 标签左右丝滑移动（main 部署）
 - **需求（宝华）**：鼠标放在股票标签那一排上拨滚轮，标签往左往右移；「稍微丝滑一些，手感要好一点；越丝滑，体验越舒服」
 - **改法**：新增 `initTabWheelScroll()`——① 监听 `#stockTabBar` 的 `wheel`，`deltaY`（或横向 `deltaX`）映射为 `scrollLeft`，`preventDefault` 拦住页面上下滚 ② `requestAnimationFrame` 缓动：每帧追目标差的 16%，越近越慢（缓出），滚多少动多少且不生硬 ③ 只在标签真溢出（`scrollWidth > clientWidth`）时才拦截，没溢出时滚轮照常滚页面 ④ `deltaMode` 兼容行/页单位滚轮 ⑤ `pointerdown` / 用户 `scroll` 时缓动立即让位，与触摸横滑、拖拽排序、`scrollIntoView` 自动定位不打架
