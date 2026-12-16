@@ -707,6 +707,18 @@ function fmtPct(v) {
   return sign + v.toFixed(2) + '%';
 }
 
+// ===== ETF 价格精度（2026-12-16 宝华定）=====
+// 只要是场内基金（ETF/LOF：5xxxxx 或 15/16/18xxxx），成本价、现价等一切价格一律 3 位小数；股票维持原样
+function isFundCodeStr(c) {
+  c = String(c == null ? '' : c).replace(/[^0-9]/g, '');
+  if (c.length !== 6) return false;
+  const p2 = c.slice(0, 2);
+  return c.charAt(0) === '5' || p2 === '15' || p2 === '16' || p2 === '18';
+}
+function priceDecOf(code) { return isFundCodeStr(code) ? 3 : 2; }
+function fmtPriceOf(v, code) { const n = Number(v); return (isFinite(n) && n > 0) ? n.toFixed(priceDecOf(code)) : ''; }
+function fmtCostOf(v, code) { return isFundCodeStr(code) ? Number(v).toFixed(3) : v; }   // 股票保留原样
+
 // ========== 回本需涨（含卖出费用，与回本计算器 recover.html 同口径）==========
 // 佣金默认万3（登录后读 user_profiles.fee_comm_wan 覆盖）+ 印花税卖出万5 + 过户费万0.1，最低佣金5元
 const OV_FEE = { commWan: 3, minComm: 5, stamp: 0.0005, transfer: 0.00001 };
@@ -834,11 +846,11 @@ function renderTable() {
       + ' oninput="onQtyInput(' + i + ', this)"></td>';
     // 成本输入
     html += '<td class="edit-cell"><input type="text" inputmode="decimal" id="cost_' + i + '"'
-      + ' placeholder="成本" value="' + (r.costOk ? s.costPrice : '') + '"'
+      + ' placeholder="成本" value="' + (r.costOk ? fmtCostOf(s.costPrice, s.code) : '') + '"'
       + ' oninput="onCostInput(' + i + ', this)"></td>';
     // 现价输入
     html += '<td class="edit-cell"><input type="text" inputmode="decimal" id="price_' + i + '"'
-      + ' placeholder="现价" value="' + (r.priceOk ? s.price.toFixed(2) : '') + '"'
+      + ' placeholder="现价" value="' + (r.priceOk ? fmtPriceOf(s.price, s.code) : '') + '"'
       + ' oninput="onPriceInput(' + i + ', this)"></td>';
     // 市值 / 盈亏 / 盈亏%
     html += '<td class="val-mkt" id="mkt_' + i + '">' + (r.mkt != null ? (r.mkt / 10000).toFixed(1) + '万' : '--') + '</td>';
@@ -939,7 +951,7 @@ function gotoRecover(idx) {
   if (s.code) p.set('code', String(s.code).replace(/^(sh|sz|bj)/i, ''));
   if (s.holdQty > 0) p.set('shares', String(s.holdQty));
   if (s.costPrice > 0) p.set('cost', String(s.costPrice));
-  if (s.price > 0) p.set('price', String(s.price.toFixed(2)));
+  if (s.price > 0) p.set('price', fmtPriceOf(s.price, s.code));
   if (OV_FEE.commWan > 0) p.set('comm', String(OV_FEE.commWan));
   location.href = 'recover.html?' + p.toString();
 }
@@ -1249,7 +1261,7 @@ async function refreshPrices() {
         // 同步更新价格输入框
         const priceEl = document.getElementById('price_' + i);
         if (priceEl && s.price != null && !isNaN(s.price) && s.price > 0) {
-          priceEl.value = s.price.toFixed(2);
+          priceEl.value = fmtPriceOf(s.price, s.code);
         }
       });
       updateFoot();
@@ -1583,14 +1595,15 @@ async function ovCheckAlertsOnce() {
 }
 function _ovFire(stock, key, price, a) {
   a.active = false; a.wasActive = false;
-  a.lastHit = { price: price.toFixed(2), at: new Date().toLocaleTimeString('zh-CN', { hour12: false }).slice(0, 5) };
+  const pDec = priceDecOf(stock && stock.code);   // ETF 3 位、股票 2 位
+  a.lastHit = { price: price.toFixed(pDec), at: new Date().toLocaleTimeString('zh-CN', { hour12: false }).slice(0, 5) };
   _ovAlerts[key] = a; _ovSaveAlerts();
   _ovBeep();
   _ovBanner(stock, price, a);
   try {
     if ('Notification' in window && Notification.permission === 'granted') {
       new Notification('🔔 到价提醒：' + stock.name, {
-        body: '现价 ' + price.toFixed(2) + ' 元，已' + (a.dir === 'up' ? '上破' : '跌破') + ' ' + a.price + ' 元',
+        body: '现价 ' + price.toFixed(pDec) + ' 元，已' + (a.dir === 'up' ? '上破' : '跌破') + ' ' + a.price + ' 元',
         tag: 'ov-alert-' + key
       });
     }
@@ -1610,7 +1623,7 @@ function _ovBanner(stock, price, a) {
     document.body.appendChild(bar);
   }
   bar.style.display = 'block';
-  bar.textContent = '🔔 ' + stock.name + ' 现价 ' + price.toFixed(2) + ' 元，'
+  bar.textContent = '🔔 ' + stock.name + ' 现价 ' + price.toFixed(priceDecOf(stock && stock.code)) + ' 元，'
     + (a.dir === 'up' ? '已上破 ' : '已跌破 ') + a.price + ' 元（点此关闭）';
   clearTimeout(bar._t);
   bar._t = setTimeout(function () { bar.style.display = 'none'; }, 60000);
