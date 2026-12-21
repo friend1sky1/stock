@@ -201,6 +201,31 @@ input[data-swipe]{ touch-action:pan-y; }
   .card{padding:14px 11px}
   .btn-row .btn{padding:11px 10px;font-size:14px}
 }
+/* ===== 2026-12-21 紧凑化：行距与标签内联，向「做T计算器」看齐（宝华要求） ===== */
+.back-bar{margin-bottom:2px}
+h1{font-size:22px;margin-bottom:8px}
+.card{padding:10px 12px;margin-bottom:9px;border-radius:12px}
+.card-head{margin-bottom:7px}
+.card-title{font-size:15px}
+.card-hint{font-size:12px}
+.f-grid,.f-grid.two,.f-grid.three{gap:8px 10px}
+.f-item{flex-direction:row;align-items:center;gap:7px}
+.f-item>label{flex:0 0 auto;white-space:nowrap;font-size:13px;padding-left:0;line-height:1.2;min-width:4em}
+.f-ctl{flex:1 1 auto;min-width:0}
+.f-ctl input{padding:8px 8px;font-size:15px;border-radius:8px}
+.f-ctl.has-unit input{padding-right:26px}
+.f-ctl .unit{right:7px;font-size:12px}
+.name-wrap{flex:1 1 auto;min-width:0}
+.name-wrap>input{padding:8px 26px 8px 8px;font-size:15px;border-radius:8px}
+.name-arrow{height:32px;right:2px}
+input#addPrice.hl{font-size:16px;padding:8px 8px}
+.f-ctl.has-unit input#addPrice.hl{padding-right:26px}
+.quote-row{margin-top:7px;gap:8px;align-items:center}
+.quote-row .f-item{flex:1 1 120px}
+.quote-row .f-item.act .btn-row .btn{padding:8px 10px;font-size:13px}
+.chk{min-height:32px;font-size:13px;margin-top:2px !important}
+.fee-tiny{margin-top:2px}
+[data-compact-fee]{margin-top:7px !important}
 </style>
 </head>
 <script src="stock_names.js" defer></script>
@@ -255,7 +280,7 @@ input[data-swipe]{ touch-action:pan-y; }
 
   <details class="card fold">
     <summary>⚙️ 费用参数<span class="card-hint" id="feeSummary" style="margin-left:8px">佣金万1.854 · 最低5元 · 成本已含买入费</span></summary>
-    <div class="f-grid two" style="margin-top:14px">
+    <div class="f-grid two" data-compact-fee style="margin-top:8px">
       <div class="f-item">
         <label for="commRate">佣金率（万分之）</label>
         <span class="f-ctl"><input id="commRate" type="number" step="0.001" min="0" value="1.854"></span>
