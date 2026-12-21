@@ -2448,10 +2448,13 @@ function buildTabBar() {
       + '</span>';
   });
   bar.innerHTML = html;
-  // 自动滚动到当前激活的 tab（避免屏幕外看不见）
-  const activeTab = bar.querySelector('.stock-tab.active');
-  if (activeTab) {
-    activeTab.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+  // 自动把当前激活的 tab 滚到可见：手动算 scrollLeft（scrollIntoView 会把外层祖先一起滚，
+  // 还会跟滚轮缓动抢 scrollLeft → 定位被拉回，激活标签停在半切状态）
+  if (window.__tabStrip) {
+    window.__tabStrip.centerActive();
+  } else {
+    const activeTab0 = bar.querySelector('.stock-tab.active');
+    if (activeTab0) activeTab0.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
   }
   renderAlertUI();
 }
@@ -2461,14 +2464,52 @@ function buildTabBar() {
   const row = document.getElementById('stockTabBar');
   const scroller = document.getElementById('stockTabScroll');
   if (!row || !scroller) return;
-  let target = 0, raf = null;
+  // cur 必须自己算小数：浏览器读回来的 scrollLeft 是取整的，拿它当当前值会在最后几像素原地卡死
+  // （跳到 3.x → 读回 3 → 再算 3.x → 永远到不了 0，静止时标签就被切掉 3px）
+  let target = 0, cur = 0, raf = null, idle = null;
   const maxScroll = () => Math.max(0, scroller.scrollWidth - scroller.clientWidth);
+  function stop() {
+    if (raf !== null) { cancelAnimationFrame(raf); raf = null; }
+    target = scroller.scrollLeft; cur = target;
+  }
+  function to(v, smooth) {
+    v = Math.max(0, Math.min(maxScroll(), v));
+    if (!smooth) {
+      const old = scroller.scrollLeft;
+      stop(); cur = target = Math.max(0, Math.min(maxScroll(), v));
+      scroller.scrollLeft = cur > old ? Math.ceil(cur) : Math.floor(cur);  // 往前滚向上取整，保证真的露全
+      cur = target = scroller.scrollLeft;
+      return;
+    }
+    if (raf === null) { target = scroller.scrollLeft; cur = target; }
+    target = v;
+    if (raf === null) raf = requestAnimationFrame(step);
+  }
   function step() {
-    const cur = scroller.scrollLeft;
     const d = target - cur;
-    if (Math.abs(d) < 0.4) { scroller.scrollLeft = target; raf = null; return; }
-    scroller.scrollLeft = cur + d * 0.16;   // 每帧追 16%，越近越慢，缓动手感
+    if (Math.abs(d) < 0.4) {
+      cur = target; scroller.scrollLeft = Math.round(target); raf = null;
+      cur = target = scroller.scrollLeft;      // 取整后的真实位置为准（内容宽度也取过整）
+      nudgeActiveIntoView();
+      return;
+    }
+    cur += d * 0.16;                          // 每帧追 16%，越近越慢，缓动手感
+    scroller.scrollLeft = cur;
     raf = requestAnimationFrame(step);
+  }
+  // 静止时兜底：激活标签部分可见却被切掉一截 → 只补最小距离（不居中，不打断浏览别的标签）
+  function nudgeActiveIntoView() {
+    if (raf !== null) return;
+    const tab = scroller.querySelector('.stock-tab.active');
+    if (!tab) return;
+    const sr = scroller.getBoundingClientRect(), tr = tab.getBoundingClientRect();
+    const visL = tr.left - sr.left, visR = tr.right - sr.left;
+    if (visR <= 0 || visL >= scroller.clientWidth) return;   // 完全在屏外：用户在看别处，不动
+    let d = 0;
+    if (visL < 0) d = visL;                                   // 左边被切 → 往回滚
+    else if (visR > scroller.clientWidth) d = visR - scroller.clientWidth; // 右边被切 → 往前滚
+    if (Math.abs(d) < 0.5) return;
+    to(scroller.scrollLeft + d, false);
   }
   row.addEventListener('wheel', function (e) {
     if (scroller.scrollWidth <= scroller.clientWidth + 1) return; // 标签没溢出：不拦截，页面照常滚
@@ -2477,18 +2518,33 @@ function buildTabBar() {
     if (e.deltaMode === 1) delta *= 16;            // 行单位
     else if (e.deltaMode === 2) delta *= scroller.clientWidth; // 页单位
     e.preventDefault();                             // 拦住页面上下滚，只动标签
-    if (raf === null) target = scroller.scrollLeft;
+    if (raf === null) { target = scroller.scrollLeft; cur = target; }
     target = Math.min(maxScroll(), Math.max(0, target + delta * 0.45));  // 0.45：降速，拨一下不飞出去
     if (raf === null) raf = requestAnimationFrame(step);
   }, { passive: false });
   // 手指/鼠标直接拖动标签行时，缓动立刻让位，避免两套目标打架
   row.addEventListener('pointerdown', function () {
-    if (raf !== null) { cancelAnimationFrame(raf); raf = null; }
-    target = scroller.scrollLeft;
+    stop();
   });
   scroller.addEventListener('scroll', function () {
-    if (raf === null) target = scroller.scrollLeft;
+    if (raf === null) { target = scroller.scrollLeft; cur = target; }
+    clearTimeout(idle);
+    idle = setTimeout(nudgeActiveIntoView, 200);   // 滚停后兜底补齐激活标签
   });
+
+  // 对外：定位激活标签 / 直接滚到某处（与缓动共用同一套状态）
+  window.__tabStrip = {
+    centerActive: function () {
+      const tab = scroller.querySelector('.stock-tab.active');
+      if (!tab) return;
+      stop();
+      const sr = scroller.getBoundingClientRect(), tr = tab.getBoundingClientRect();
+      const leftInContent = tr.left - sr.left + scroller.scrollLeft;
+      to(leftInContent - (scroller.clientWidth - tab.offsetWidth) / 2, true);
+    },
+    to: to,
+    stop: stop
+  };
 })();
 
 // ──── Tab Drag (Pointer Events, desktop+mobile unified) ────
