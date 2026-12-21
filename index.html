@@ -2509,6 +2509,7 @@ function buildTabBar() {
     if (visL < 0) d = visL;                                   // 左边被切 → 往回滚
     else if (visR > scroller.clientWidth) d = visR - scroller.clientWidth; // 右边被切 → 往前滚
     if (Math.abs(d) < 0.5) return;
+    if (Math.abs(d) > tr.width * 0.5) return;  // 被切掉一半以上 = 正在横向看别的标签，不拉回
     to(scroller.scrollLeft + d, false);
   }
   row.addEventListener('wheel', function (e) {
