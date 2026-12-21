@@ -92,6 +92,9 @@ html, body {
   scrollbar-width: none;
 }
 .stock-tab-scroll::-webkit-scrollbar { display: none; }
+/* 首尾留白：滚轮滚到头时给标签左边/右边留一点余量，不贴着容器边，不会被切掉一截 */
+.stock-tab-scroll > .stock-tab:first-child { margin-left: 8px; }
+.stock-tab-scroll > .stock-tab:last-child { margin-right: 8px; }
 .tab-hint {
   font-size: 0.68rem; color: var(--gold);
   text-align: center; margin: -2px 0 6px;
@@ -2509,7 +2512,7 @@ function buildTabBar() {
     if (visL < 0) d = visL;                                   // 左边被切 → 往回滚
     else if (visR > scroller.clientWidth) d = visR - scroller.clientWidth; // 右边被切 → 往前滚
     if (Math.abs(d) < 0.5) return;
-    if (Math.abs(d) > tr.width * 0.5) return;  // 被切掉一半以上 = 正在横向看别的标签，不拉回
+    if (Math.abs(d) > 3) return;                   // 只补「几像素的残尾」（用户正常横看别的不拉回）
     to(scroller.scrollLeft + d, false);
   }
   row.addEventListener('wheel', function (e) {
@@ -2521,6 +2524,8 @@ function buildTabBar() {
     e.preventDefault();                             // 拦住页面上下滚，只动标签
     if (raf === null) { target = scroller.scrollLeft; cur = target; }
     target = Math.min(maxScroll(), Math.max(0, target + delta * 0.45));  // 0.45：降速，拨一下不飞出去
+    if (target < 8) target = 0;                                  // 快到头就吸到底，不留几像素的残尾
+    else if (target > maxScroll() - 8) target = maxScroll();
     if (raf === null) raf = requestAnimationFrame(step);
   }, { passive: false });
   // 手指/鼠标直接拖动标签行时，缓动立刻让位，避免两套目标打架
