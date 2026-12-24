@@ -23,6 +23,9 @@ h1{font-size:24px;margin-bottom:16px;color:var(--primary);font-weight:700;letter
 .summary-card{border:1px solid #e3c96a;background:linear-gradient(180deg,#fffdf7 0%,#faf1d8 100%)}
 #summary{font-size:16px;line-height:1.7;color:var(--text);text-align:center}
 #summary b{color:var(--primary);font-size:18px}
+#summary .sum-main{display:block;line-height:1.6;text-wrap:balance}
+#summary .sum-seg{display:inline-block;white-space:nowrap}
+#summary .sum-sub{display:inline-block;margin-top:5px;padding:1px 10px;border-radius:999px;background:#f4ead0;font-size:13px;line-height:1.7;color:var(--muted);white-space:nowrap}
 details.fold{margin-top:8px}
 details.fold summary{list-style:none;cursor:pointer;font-size:15px;font-weight:700;color:var(--text);user-select:none;display:flex;align-items:center;gap:6px}
 details.fold summary::-webkit-details-marker{display:none}
@@ -669,7 +672,7 @@ function goBack(){
       $('curBar').style.backgroundSize = (10000 / Math.max(prog, 0.1)) + '% 100%';
       $('curBarLabel').textContent = (hasAdd ? '补仓后现价是回本价的 ' : '现价是回本价的 ') + Math.round(prog) + '%';
       $('summary').innerHTML = hasAdd
-        ? '补仓 <b>' + sharesFmt(addShares) + '</b> 股后，回到成本价还需上涨 <b>' + pct(beRise) + '</b>（不补仓需 ' + pct(be0Rise) + '）'
+        ? '<div class="sum-main"><span class="sum-seg">补仓 <b>' + sharesFmt(addShares) + '</b> 股后，</span><span class="sum-seg">回到成本价还需上涨 <b>' + pct(beRise) + '</b></span></div><div class="sum-sub">不补仓需 ' + pct(be0Rise) + '</div>'
         : '回到成本价还需上涨 <b>' + pct(beRise) + '</b>';
     } else {
       lossEl.innerHTML = '';
