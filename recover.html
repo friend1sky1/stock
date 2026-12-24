@@ -125,6 +125,14 @@ tr.sel td.lup{font-weight:700}
 .note-line{display:flex;align-items:flex-start;gap:6px}
 .note-line+.note-line{margin-top:2px}
 .note-line .n-mark{flex:none;width:22px;text-align:center}
+.advice{margin-top:10px;border-top:1px dashed #d9c9a3;padding-top:8px}
+.advice .adv-title{font-size:15px;font-weight:700;color:#8a6d1f;margin-bottom:2px}
+.advice .adv-h{font-size:14px;font-weight:700;color:var(--text);margin-top:8px}
+.advice .adv-row{font-size:13.5px;line-height:1.7;color:var(--text)}
+.advice .adv-row b{color:var(--red)}
+.advice .adv-row b.ok{color:var(--green)}
+.advice .adv-ask{margin-top:8px;font-size:13.5px;line-height:1.7;background:#fbf5e6;border:1px dashed #d9c9a3;border-radius:8px;padding:8px 10px;color:var(--text)}
+.advice .adv-empty{font-size:13px;color:var(--muted)}
 .result-msg{font-size:14px;padding:10px 12px;border-radius:8px;margin-top:6px}
 .result-msg.ok{background:#eef7ec;color:var(--green)}
 .result-msg.warn{background:#fdf3e3;color:var(--amber)}
@@ -357,14 +365,15 @@ input#addPrice.hl{font-size:16px;padding:8px 8px}
       </div>
       <div style="height:1px;background:var(--border);margin:8px 0 6px"></div>
       <div id="addStats"></div>
+      <div id="addAdvice" class="advice"></div>
     </details>
     <details class="fold" open><summary>温馨提醒</summary>
       <div class="note">
-        <div class="note-line"><span class="n-mark">•</span><span>补仓只摊薄平均成本，不减少浮亏金额</span></div>
-        <div class="note-line"><span class="n-mark">•</span><span>若补仓后股价继续下行，下跌速度会加快；务必看准补仓时机，切勿盲目摊薄成本</span></div>
+        <div class="note-line"><span class="n-mark">•</span><span>补仓只是把成本摊低，不会减少已经亏掉的钱</span></div>
+        <div class="note-line"><span class="n-mark">•</span><span>股价继续跌会亏得更多，别为了「看着回本」硬补</span></div>
         <div class="note-line"><span class="n-mark">•</span><span>已计入佣金、印花税、过户费</span></div>
-        <div class="note-line"><span class="n-mark">•</span><span>"回本价"为卖出扣费后不亏本的价格</span></div>
-        <div class="note-line"><span class="n-mark">•</span><span>"涨停数"按所属板块的涨跌幅限制估算：主板 10%，创业板、科创板 20%，北交所 30%</span></div>
+        <div class="note-line"><span class="n-mark">•</span><span>「回本价」是卖出扣完费用后不亏的价格</span></div>
+        <div class="note-line"><span class="n-mark">•</span><span>「至少还需涨停」按板块涨跌幅估算：主板 10%，创业板、科创板 20%，北交所 30%（涨停按复利算，5 个板约等于涨 61%）</span></div>
       </div>
       </details>
   </div>
@@ -519,6 +528,7 @@ function goBack(){
       $('lossShow').className = '';
       $('addInv').value = '';
       $('addStats').innerHTML = '';
+      $('addAdvice').innerHTML = '';
       $('planTable').querySelector('tbody').innerHTML = '';
       return;
     }
@@ -554,12 +564,66 @@ function goBack(){
           (isFinite(avg1) && isFinite(avg0))
             ? '原 ' + cfix(avg0) + ' · 下降 ' + cfix(avg0 - avg1)
             : '') +
-        statCard('还需几个涨停', lup1 + ' 个', 'blue') +
+        statCard('至少还需涨停', lup1 + ' 个', 'blue', lup1 > 0 ? '连板约 +' + Math.round((Math.pow(1 + limit / 100, lup1) - 1) * 100) + '%' : '') +
       '</div>' +
       '<div class="stats" style="margin-top:10px">' +
         statRow('回本价约为', isFinite(be1) ? pfix(be1) : '-', 'blue') +
         statRow('回本所需涨幅', isFinite(be1Rise) ? pct(be1Rise) : '-', be1Rise>=0?'red':'green') +
       '</div>';
+
+    /* ===== 这笔补仓值不值 ===== */
+    var adv = $('addAdvice');
+    if(adv){
+      if(addShares > 0 && loss > 0){
+        var planOf = function(n){
+          var ac = addPrice * n, af = n > 0 ? buyFee(ac, fp, true) : 0;
+          var iv = inv0 + ac + af, ss = shares + n;
+          var bp = ceilPrice(solveBe(iv, ss, fp));
+          return { inv: iv, S: ss, be: bp, rise: (bp / price - 1) * 100, cost: ac + af };
+        };
+        var wan = function(v){ return Math.abs(v) >= 10000 ? (v / 10000).toFixed(2).replace(/0$/, '') + '万' : sharesFmt(Math.round(v)) + '元'; };
+        var h = [];
+        h.push('<div class="adv-title">这笔补仓值不值</div>');
+
+        /* ① 多补还划算吗 */
+        var twice = planOf(addShares * 2);
+        var costNow = addCost + addFee;
+        var costMore = twice.cost - costNow;
+        var nextM = costMore > 0 ? (be1Rise - twice.rise) / costMore * 10000 : 0;
+        h.push('<div class="adv-h">① 多补还值吗</div>');
+        h.push('<div class="adv-row">花 ' + wan(costNow) + '补 ' + sharesFmt(addShares) + ' 股：回本涨幅 <b>' + pct(be0Rise) + ' → ' + pct(be1Rise) + '</b></div>');
+        h.push('<div class="adv-row">再多 ' + wan(costMore) + '补到 ' + sharesFmt(addShares * 2) + ' 股：只降到 <b>' + pct(twice.rise) + '</b>，每万元只换 ' + Math.round(nextM) + ' 个点</div>');
+        h.push('<div class="adv-row">' + (nextM < 10
+          ? '→ ' + sharesFmt(addShares) + ' 股左右就到头了，再加不划算。'
+          : '→ 再加一倍还划得来，再往上就慢了。') + '</div>');
+
+        /* ② 再跌会怎样 */
+        var d10 = price * 0.9, d20 = price * 0.8;
+        var a10 = inv1 - newShares * d10, b10 = inv0 - shares * d10;
+        var a20 = inv1 - newShares * d20, b20 = inv0 - shares * d20;
+        h.push('<div class="adv-h">② 再跌会怎样</div>');
+        h.push('<div class="adv-row">现价不动：还是亏 ' + wan(loss) + '，亏损比例 <b>' + Math.round(loss / inv0 * 100) + '% → ' + Math.round(loss / inv1 * 100) + '%</b></div>');
+        h.push('<div class="adv-row">再跌 10%（' + pfix(d10) + '）：亏 <b>' + wan(a10) + '</b>（-' + Math.round(a10 / inv1 * 100) + '%）；不补亏 ' + wan(b10) + '（-' + Math.round(b10 / inv0 * 100) + '%）</div>');
+        h.push('<div class="adv-row">再跌 20%（' + pfix(d20) + '）：亏 <b>' + wan(a20) + '</b>（-' + Math.round(a20 / inv1 * 100) + '%）；不补亏 ' + wan(b20) + '（-' + Math.round(b20 / inv0 * 100) + '%）</div>');
+        h.push('<div class="adv-row">→ 补仓不会少亏，只是把亏损比例做好看。</div>');
+
+        /* ③ 涨了能回多少 */
+        var up10 = price * 1.1, up20 = price * 1.2;
+        var pl = function(S, iv, p){ var v = S * p - iv; return '<b class="' + (v >= 0 ? 'ok' : '') + '">' + (v >= 0 ? '赚 ' : '亏 ') + Math.round(Math.abs(v)).toLocaleString('zh-CN') + ' 元</b>'; };
+        h.push('<div class="adv-h">③ 涨了能回多少</div>');
+        h.push('<div class="adv-row">涨到 ' + pfix(up10) + '（+10%）：补仓' + pl(newShares, inv1, up10) + '；不补' + pl(shares, inv0, up10) + '</div>');
+        h.push('<div class="adv-row">涨到 ' + pfix(up20) + '（+20%）：补仓' + pl(newShares, inv1, up20) + '；不补' + pl(shares, inv0, up20) + '</div>');
+        h.push('<div class="adv-row">涨到 ' + pfix(be1) + '（回本价）：补仓<b class="ok">不亏</b>，不补还' + pl(shares, inv0, be1) + '</div>');
+        h.push('<div class="adv-row">补的 ' + sharesFmt(addShares) + ' 股，股价每涨 1 元，就比不补多回 ' + sharesFmt(addShares) + ' 元。</div>');
+
+        h.push('<div class="adv-ask">补之前先问自己：如果今天空仓，你愿不愿意拿 ' + wan(inv1) + '在 ' + pfix(price) + ' 买 ' + sharesFmt(newShares) + ' 股？不愿意，就别补。</div>');
+        adv.innerHTML = h.join('');
+      } else if(addShares > 0){
+        adv.innerHTML = '<div class="adv-empty">现价已在成本之上，不用补仓。</div>';
+      } else {
+        adv.innerHTML = '<div class="adv-empty">填入补仓股数，这里会告诉你这笔补得值不值。</div>';
+      }
+    }
 
     /* ===== 方案对比表 ===== */
     var planN = Math.max(3, Math.min(8, Math.round(getNum('planCount', 5))));
