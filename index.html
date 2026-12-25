@@ -514,8 +514,12 @@ html, body {
 .copy-btn.copied { color: var(--loss); border-color: var(--loss); }
 
 .result-detail {
-  display: grid; grid-template-columns: 1fr 1fr; gap: 4px 10px;
+  display: grid; grid-template-columns: 1fr 1.08fr; gap: 0 28px;
 }
+.result-detail .rcol { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.result-detail .rcol .result-item { gap: 6px; }
+.result-detail .rcol .result-item .key { white-space: nowrap; }
+.result-detail .rcol .result-item .val { text-align: right; min-width: 0; font-weight: 400; color: var(--text); }
 .result-item {
   display: flex; justify-content: space-between; align-items: center;
   padding: 3px 0; font-size: 0.76rem;
@@ -523,6 +527,9 @@ html, body {
 .result-item .key { color: var(--text-secondary); }
 .result-item .val { font-weight: 600; color: var(--text); }
 .result-item.full { grid-column: 1 / -1; }
+/* 手续费合计：只加粗放大，不额外占行/加底色（宝华 12-25 定：金底金条多余） */
+.result-detail .rcol .result-item.fee-hl .key { color: var(--text); font-weight: 700; }
+.result-detail .rcol .result-item.fee-hl .val { font-size: 1.05rem; font-weight: 800; color: var(--text); line-height: 1.15; }
 
 .new-cost {
   margin-top: 8px; padding-top: 8px;
@@ -992,23 +999,27 @@ const CLIENT_OPTS = { auth: { storageKey: 'sb-idindbktqpjulhvcvcdj-auth-token' }
       <div class="result-brief" id="resultBrief"></div>
       <div class="result-body" id="resultBody">
       <div class="result-detail">
-        <div class="result-item">
-          <span class="key" id="op1Label">卖出收入</span><span class="val" id="op1Val">--</span>
+        <div class="rcol">
+          <div class="result-item">
+            <span class="key" id="op1Label">卖出收入</span><span class="val" id="op1Val">--</span>
+          </div>
+          <div class="result-item">
+            <span class="key" id="op2Label">买入支出</span><span class="val" id="op2Val">--</span>
+          </div>
+          <div class="result-item">
+            <span class="key">差价</span><span class="val" id="diffVal">--</span>
+          </div>
         </div>
-        <div class="result-item">
-          <span class="key" id="op2Label">买入支出</span><span class="val" id="op2Val">--</span>
-        </div>
-        <div class="result-item">
-          <span class="key">差价</span><span class="val" id="diffVal">--</span>
-        </div>
-        <div class="result-item">
-          <span class="key">手续费合计</span><span class="val" id="feeTotal">--</span>
-        </div>
-        <div class="result-item full">
-          <span class="key">佣金明细</span><span class="val" id="commDetail">--</span>
-        </div>
-        <div class="result-item full">
-          <span class="key">印花税+过户费</span><span class="val" id="taxDetail">--</span>
+        <div class="rcol">
+          <div class="result-item fee-hl">
+            <span class="key">手续费合计</span><span class="val" id="feeTotal">--</span>
+          </div>
+          <div class="result-item">
+            <span class="key">佣金明细</span><span class="val" id="commDetail">--</span>
+          </div>
+          <div class="result-item">
+            <span class="key">印花税+过户费</span><span class="val" id="taxDetail">--</span>
+          </div>
         </div>
       </div>
       <div class="new-cost">
@@ -3991,12 +4002,16 @@ function calculate() {
   document.getElementById('feeTotal').textContent = fmtMoney(feeTotal);
 
   const commTotal = fee1.comm + fee2.comm;
+  const fmtShort = function (v) { return fmtMoney(v).replace(/\.?0+$/, '') || '0'; };
+  // 倒T：op1=卖(fee1) op2=买(fee2)；正T：op1=买(fee1) op2=卖(fee2)
+  const buyComm = (currentMode === 'reverse') ? fee2.comm : fee1.comm;
+  const sellComm = (currentMode === 'reverse') ? fee1.comm : fee2.comm;
   document.getElementById('commDetail').textContent =
-    '佣金 ' + fmtMoney(commTotal) + '（买' + fmtMoney(fee1.comm) + ' + 卖' + fmtMoney(fee2.comm) + '）';
+    '买入' + fmtShort(buyComm) + '+卖出' + fmtShort(sellComm);
   document.getElementById('taxDetail').textContent =
     (currentStockKind() === 'fund')
-      ? '印花税、过户费 0（基金免征）'
-      : ('印花税 ' + fmtMoney(fee1.stamp + fee2.stamp) + ' + 过户费 ' + fmtMoney(fee1.trans + fee2.trans));
+      ? '0（基金免征）'
+      : (fmtShort(fee1.stamp + fee2.stamp) + '+' + fmtShort(fee1.trans + fee2.trans));
 
   const bigEl = document.getElementById('resultBig');
   if (diff >= 0) {
